@@ -7,6 +7,10 @@ import { createDatabase } from './db.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, '../dist');
+const opencvScriptPath = path.resolve(
+  __dirname,
+  '../node_modules/@techstark/opencv-js/dist/opencv.js'
+);
 
 const VALID_OPTIONS = new Set(['A', 'B', 'C', 'D']);
 
@@ -218,6 +222,16 @@ export function createApp({ dbPath } = {}) {
     } catch (err) {
       return res.status(400).json({ error: err?.message || 'Sinxronlashda xatolik yuz berdi.' });
     }
+  });
+
+  // Lokal o‘rnatilgan OpenCV.js (CDN va CORS muammolarisiz, oflayn ham ishlaydi)
+  app.get('/vendor/opencv.js', (_req, res) => {
+    if (!fs.existsSync(opencvScriptPath)) {
+      return res.status(404).send('OpenCV.js fayli topilmadi.');
+    }
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.sendFile(opencvScriptPath);
   });
 
   // Production statik fayllar va SPA marshrutlash

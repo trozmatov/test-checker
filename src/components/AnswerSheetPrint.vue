@@ -484,18 +484,20 @@ async function handleDownloadPdf() {
             />
 
             <text
-              :x="idBox.x + 3"
+              :x="studentIdRows[0].labelXMm"
               :y="idBox.y + 3.6"
-              font-size="2.5"
+              text-anchor="end"
+              font-size="2.1"
               font-weight="700"
               :fill="PRINT_STYLE.textPrimaryColor"
             >
               O‘QUVCHI ID
             </text>
             <text
-              :x="idBox.x + 3"
+              :x="studentIdRows[0].labelXMm"
               :y="idBox.y + 6.2"
-              font-size="2"
+              text-anchor="end"
+              font-size="1.95"
               font-weight="500"
               :fill="PRINT_STYLE.textMutedColor"
             >

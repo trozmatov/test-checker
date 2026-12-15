@@ -1,6 +1,7 @@
-const OPENCV_CDN_URLS = [
-  'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js',
+const OPENCV_SOURCES = [
+  '/vendor/opencv.js',
   'https://docs.opencv.org/4.10.0/opencv.js',
+  'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js',
 ];
 
 let loadPromise = null;
@@ -12,11 +13,19 @@ export function isOpenCvReady() {
 function waitForCvInitialization(timeoutMs = 35000) {
   return new Promise((resolve, reject) => {
     const start = Date.now();
+    let settled = false;
+
+    const finish = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(interval);
+      fn(arg);
+    };
 
     function checkReady() {
       const cv = window.cv;
       if (cv && cv.Mat) {
-        resolve(cv);
+        finish(resolve, cv);
         return true;
       }
       return false;
@@ -24,37 +33,41 @@ function waitForCvInitialization(timeoutMs = 35000) {
 
     if (checkReady()) return;
 
-    // @techstark/opencv-js ba’zan Promise qaytaradi
+    // @techstark/opencv-js Promise qaytaradi
     if (window.cv && typeof window.cv.then === 'function') {
       window.cv
         .then((resolvedCv) => {
           if (resolvedCv && resolvedCv.Mat) {
             window.cv = resolvedCv;
-            resolve(resolvedCv);
+            finish(resolve, resolvedCv);
           } else if (!checkReady()) {
-            reject(new Error('OpenCV.js moduli to‘liq ishga tushmadi.'));
+            finish(reject, new Error('OpenCV.js moduli to‘liq ishga tushmadi.'));
           }
         })
-        .catch((err) => reject(err));
-      return;
-    }
-
-    if (window.cv && typeof window.cv === 'object') {
+        .catch((err) => finish(reject, err));
+    } else if (window.cv?.ready && typeof window.cv.ready.then === 'function') {
+      window.cv.ready
+        .then((resolvedCv) => {
+          if (resolvedCv && resolvedCv.Mat) {
+            window.cv = resolvedCv;
+            finish(resolve, resolvedCv);
+          } else {
+            checkReady();
+          }
+        })
+        .catch((err) => finish(reject, err));
+    } else if (window.cv && typeof window.cv === 'object') {
       const prevCallback = window.cv.onRuntimeInitialized;
       window.cv.onRuntimeInitialized = () => {
         if (typeof prevCallback === 'function') prevCallback();
-        if (checkReady()) return;
+        checkReady();
       };
     }
 
     const interval = setInterval(() => {
-      if (checkReady()) {
-        clearInterval(interval);
-        return;
-      }
+      if (checkReady()) return;
       if (Date.now() - start > timeoutMs) {
-        clearInterval(interval);
-        reject(new Error('OpenCV.js WASM ishga tushishi vaqtdan oshib ketdi.'));
+        finish(reject, new Error('OpenCV.js WASM ishga tushishi vaqtdan oshib ketdi.'));
       }
     }, 80);
   });
@@ -80,7 +93,6 @@ function loadScript(url) {
     const script = document.createElement('script');
     script.src = url;
     script.async = true;
-    script.crossOrigin = 'anonymous';
     script.dataset.opencvSrc = url;
 
     script.onload = () => {
@@ -115,8 +127,8 @@ export async function loadOpenCv({ onStatus } = {}) {
   loadPromise = (async () => {
     let lastError = null;
 
-    for (let i = 0; i < OPENCV_CDN_URLS.length; i += 1) {
-      const url = OPENCV_CDN_URLS[i];
+    for (let i = 0; i < OPENCV_SOURCES.length; i += 1) {
+      const url = OPENCV_SOURCES[i];
       try {
         onStatus?.(
           i === 0
