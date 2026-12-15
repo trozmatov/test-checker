@@ -20,6 +20,7 @@ import { loadOpenCv } from '@/omr/opencvLoader.js';
 import {
   StabilityTracker,
   detectAnchorMarkers,
+  computeSharpnessScore,
   scanAnswerSheet,
   gradeAnswers,
   drawArOverlay,
@@ -57,6 +58,8 @@ const stabilityState = ref({
 });
 
 const processing = ref(false);
+const capturingBurst = ref(false);
+const sharpnessHint = ref('');
 const scanError = ref('');
 const scanResult = ref(null);
 const editableStudentCode = ref('');
@@ -153,14 +156,22 @@ async function startCamera() {
   }
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 1280 },
-        height: { ideal: 960 },
-      },
-      audio: false,
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+    }
 
     mediaStream = stream;
     const [track] = stream.getVideoTracks();
@@ -168,6 +179,23 @@ async function startCamera() {
 
     const capabilities = track?.getCapabilities?.();
     torchSupported.value = Boolean(capabilities && 'torch' in capabilities && capabilities.torch);
+
+    // Uzluksiz avtofokus va yorug‘lik moslashuvini yoqish (qurilma qo‘llab-quvvatlasa)
+    if (track?.applyConstraints && capabilities) {
+      const advanced = [];
+      if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
+        advanced.push({ focusMode: 'continuous' });
+      }
+      if (
+        Array.isArray(capabilities.exposureMode) &&
+        capabilities.exposureMode.includes('continuous')
+      ) {
+        advanced.push({ exposureMode: 'continuous' });
+      }
+      if (advanced.length > 0) {
+        track.applyConstraints({ advanced }).catch(() => {});
+      }
+    }
 
     await nextTick();
     if (!videoRef.value) return;
@@ -268,7 +296,7 @@ function startLiveLoop() {
     if (!cameraActive.value || scanResult.value) return;
     rafId = requestAnimationFrame(step);
 
-    if (!cvReady.value || !cvInstance || processing.value) return;
+    if (!cvReady.value || !cvInstance || processing.value || capturingBurst.value) return;
     const video = videoRef.value;
     if (!video || video.readyState < 2 || !video.videoWidth) return;
 
@@ -292,8 +320,12 @@ function startLiveLoop() {
 
     const mat = cvInstance.imread(analysisCanvas);
     let detection;
+    let frameSharpness = 0;
     try {
       detection = detectAnchorMarkers(cvInstance, mat);
+      if (detection.found) {
+        frameSharpness = computeSharpnessScore(cvInstance, mat);
+      }
     } finally {
       mat.delete();
     }
@@ -308,9 +340,17 @@ function startLiveLoop() {
       drawLiveOverlay(scaledCorners, status.locked, status.progress);
 
       if (autoCapture.value && status.locked) {
-        captureFromVideo();
+        if (frameSharpness < 26) {
+          sharpnessHint.value = 'Tasvir biroz xira — telefonni barqaror tuting';
+        } else {
+          sharpnessHint.value = '';
+          captureBestFrameFromVideo();
+        }
+      } else {
+        sharpnessHint.value = '';
       }
     } else {
+      sharpnessHint.value = '';
       stabilityState.value = stabilityTracker.update(null, video.videoWidth, video.videoHeight);
       drawLiveOverlay(null, false, 0);
     }
@@ -360,15 +400,49 @@ function runOmrOnCanvas(canvas) {
   }
 }
 
-function captureFromVideo() {
+async function captureBestFrameFromVideo() {
   const video = videoRef.value;
-  if (!video || video.readyState < 2 || !video.videoWidth) return;
+  if (!video || video.readyState < 2 || !video.videoWidth || capturingBurst.value) return;
 
-  const captureCanvas = document.createElement('canvas');
-  captureCanvas.width = video.videoWidth;
-  captureCanvas.height = video.videoHeight;
-  captureCanvas.getContext('2d').drawImage(video, 0, 0);
-  runOmrOnCanvas(captureCanvas);
+  capturingBurst.value = true;
+  try {
+    let bestCanvas = null;
+    let bestScore = -1;
+
+    // 3 ta kadr ketma-ket olib, eng tiniq (eng yuqori fokusli) kadrni tanlash
+    for (let i = 0; i < 3; i += 1) {
+      if (!videoRef.value || !cameraActive.value) break;
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = video.videoWidth;
+      frameCanvas.height = video.videoHeight;
+      frameCanvas.getContext('2d').drawImage(video, 0, 0);
+
+      let score = 0;
+      if (cvReady.value && cvInstance) {
+        const mat = cvInstance.imread(frameCanvas);
+        try {
+          score = computeSharpnessScore(cvInstance, mat);
+        } finally {
+          mat.delete();
+        }
+      }
+
+      if (score >= bestScore || !bestCanvas) {
+        bestScore = score;
+        bestCanvas = frameCanvas;
+      }
+
+      if (i < 2) {
+        await new Promise((r) => setTimeout(r, 65));
+      }
+    }
+
+    if (bestCanvas) {
+      runOmrOnCanvas(bestCanvas);
+    }
+  } finally {
+    capturingBurst.value = false;
+  }
 }
 
 function processImageFile(file) {
@@ -695,7 +769,10 @@ onUnmounted(() => {
             class="absolute inset-x-3 top-3 flex items-center justify-between gap-2 rounded-xl bg-slate-950/75 px-3 py-2 text-xs text-white backdrop-blur-md"
           >
             <span class="font-medium">
-              <template v-if="stabilityState.stableCount > 0">
+              <template v-if="sharpnessHint">
+                {{ sharpnessHint }}
+              </template>
+              <template v-else-if="stabilityState.stableCount > 0">
                 4 ta burchak topildi — barqarorlashtirilmoqda ({{ stabilityState.stableCount }}/{{
                   stabilityState.requiredFrames
                 }})
@@ -751,11 +828,11 @@ onUnmounted(() => {
 
           <button
             type="button"
-            :disabled="!cvReady || !cameraActive || processing"
-            @click="captureFromVideo"
+            :disabled="!cvReady || !cameraActive || processing || capturingBurst"
+            @click="captureBestFrameFromVideo"
             class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Loader2 v-if="processing" class="h-4 w-4 animate-spin" />
+            <Loader2 v-if="processing || capturingBurst" class="h-4 w-4 animate-spin" />
             <Camera v-else class="h-4 w-4" />
             <span>Qo‘lda suratga olish</span>
           </button>

@@ -481,7 +481,122 @@ function measureCircleFillRatio(binaryMat, centerX, centerY, radiusPx) {
 }
 
 /**
- * Kanvasdagi tasvirdan burchaklarni topish, tekislash va barcha 160 doirachani o‘qish.
+ * Qog‘oz biroz egilgan yoki bosma siljish bo‘lganda doiracha markazini ±2 px
+ * doirada mikro-moslashtirib eng yuqori qoralik ulushini o‘lchaydi.
+ */
+function measureBubbleFillMicroAligned(binaryMat, centerX, centerY, radiusPx) {
+  const offsets = [
+    [0, 0],
+    [-2, 0],
+    [2, 0],
+    [0, -2],
+    [0, 2],
+  ];
+  let best = 0;
+  for (const [ox, oy] of offsets) {
+    const ratio = measureCircleFillRatio(binaryMat, centerX + ox, centerY + oy, radiusPx);
+    if (ratio > best) best = ratio;
+  }
+  return best;
+}
+
+/**
+ * Kadr fokus keskinligini (Laplacian dispersiyasi) hisoblash.
+ */
+export function computeSharpnessScore(cv, rgbaMat) {
+  const gray = new cv.Mat();
+  let resized = null;
+  const lap = new cv.Mat();
+  const mean = new cv.Mat();
+  const stddev = new cv.Mat();
+
+  try {
+    cv.cvtColor(rgbaMat, gray, cv.COLOR_RGBA2GRAY);
+    let target = gray;
+    const maxDim = Math.max(gray.cols, gray.rows);
+    if (maxDim > 640) {
+      const scale = 640 / maxDim;
+      resized = new cv.Mat();
+      cv.resize(
+        gray,
+        resized,
+        new cv.Size(Math.max(1, Math.round(gray.cols * scale)), Math.max(1, Math.round(gray.rows * scale))),
+        0,
+        0,
+        cv.INTER_AREA
+      );
+      target = resized;
+    }
+
+    cv.Laplacian(target, lap, cv.CV_64F);
+    cv.meanStdDev(lap, mean, stddev);
+    const std = stddev.doubleAt(0, 0);
+    return Number((std * std).toFixed(2));
+  } finally {
+    gray.delete();
+    if (resized) resized.delete();
+    lap.delete();
+    mean.delete();
+    stddev.delete();
+  }
+}
+
+/**
+ * Varaq fonining bo‘sh doirachalari va bo‘yalgan siyoh darajasiga qarab
+ * och ruchka/qalam uchun moslashuvchan chegara hisoblash.
+ */
+export function computeAdaptiveThresholds(rowsMeasurements, baseParams = OMR_PARAMS) {
+  const allRatios = rowsMeasurements
+    .flat()
+    .map((m) => m.fillRatio)
+    .filter((v) => Number.isFinite(v))
+    .sort((a, b) => a - b);
+
+  if (allRatios.length === 0) {
+    return { ...baseParams, emptyBaseline: 0, inkLevel: null };
+  }
+
+  const lowCount = Math.max(1, Math.floor(allRatios.length * 0.65));
+  const emptyBaseline = allRatios[Math.floor(lowCount * 0.5)];
+
+  const markedMaxes = rowsMeasurements
+    .map((row) => Math.max(...row.map((m) => m.fillRatio)))
+    .filter((v) => v >= emptyBaseline + 0.18)
+    .sort((a, b) => a - b);
+
+  if (markedMaxes.length < 3) {
+    return {
+      ...baseParams,
+      emptyBaseline: Number(emptyBaseline.toFixed(3)),
+      inkLevel: null,
+    };
+  }
+
+  const p80Idx = Math.min(markedMaxes.length - 1, Math.floor(markedMaxes.length * 0.8));
+  const inkLevel = markedMaxes[p80Idx];
+  const spread = Math.max(0.01, inkLevel - emptyBaseline);
+
+  const rawMinFill = emptyBaseline + spread * 0.56;
+  const minFillRatio = Number(Math.max(0.32, Math.min(baseParams.minFillRatio, rawMinFill)).toFixed(3));
+  const minDominanceDelta = Number(
+    Math.max(0.1, Math.min(baseParams.minDominanceDelta, spread * 0.32)).toFixed(3)
+  );
+  const multiMarkRatio = Number(
+    Math.max(0.29, Math.min(baseParams.multiMarkRatio, minFillRatio - 0.03)).toFixed(3)
+  );
+
+  return {
+    ...baseParams,
+    minFillRatio,
+    minDominanceDelta,
+    multiMarkRatio,
+    emptyBaseline: Number(emptyBaseline.toFixed(3)),
+    inkLevel: Number(inkLevel.toFixed(3)),
+  };
+}
+
+/**
+ * Kanvasdagi tasvirdan burchaklarni topish, tekislash va barcha 180 doirachani o‘qish.
  */
 export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion = 1) {
   const srcMat = cv.imread(sourceCanvas);
@@ -507,12 +622,18 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
   let srcTri = null;
   let dstTri = null;
   let M = null;
+  let channels = null;
+  let chR = null;
+  let chG = null;
   const warpedRgba = new cv.Mat();
-  const warpedGray = new cv.Mat();
+  const inkGray = new cv.Mat();
+  const bgEst = new cv.Mat();
+  const normGray = new cv.Mat();
   const warpedBlur = new cv.Mat();
   const warpedBin = new cv.Mat();
 
   try {
+    const sharpness = computeSharpnessScore(cv, workingRgba);
     const detection = detectAnchorMarkers(cv, workingRgba);
     if (!detection.found) {
       return {
@@ -538,8 +659,16 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       new cv.Scalar(255, 255, 255, 255)
     );
 
-    cv.cvtColor(warpedRgba, warpedGray, cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(warpedGray, warpedBlur, new cv.Size(3, 3), 0);
+    // Ko‘k va qora ruchkani yaqqol ajratish uchun min(R, G) kanali + soya normallashtirish
+    channels = new cv.MatVector();
+    cv.split(warpedRgba, channels);
+    chR = channels.get(0);
+    chG = channels.get(1);
+    cv.min(chR, chG, inkGray);
+
+    cv.GaussianBlur(inkGray, bgEst, new cv.Size(61, 61), 0);
+    cv.divide(inkGray, bgEst, normGray, 255, cv.CV_8U);
+    cv.GaussianBlur(normGray, warpedBlur, new cv.Size(3, 3), 0);
     cv.adaptiveThreshold(
       warpedBlur,
       warpedBin,
@@ -547,21 +676,36 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       cv.ADAPTIVE_THRESH_GAUSSIAN_C,
       cv.THRESH_BINARY_INV,
       51,
-      12
+      14
     );
+
+    // Savollar doirachalarini mikro-moslashtirish bilan o‘qish va dinamik chegara hisoblash
+    const qSampleRadius = QUESTION_CONFIG.radiusPx * OMR_PARAMS.samplingRadiusFactor;
+    const questionRows = getQuestionRows();
+    const rawQuestionMeasurements = questionRows.map((row) =>
+      row.bubbles.map((b) => ({
+        value: b.option,
+        fillRatio: measureBubbleFillMicroAligned(warpedBin, b.xPx, b.yPx, qSampleRadius),
+      }))
+    );
+
+    const adaptiveParams = computeAdaptiveThresholds(rawQuestionMeasurements, OMR_PARAMS);
 
     // O‘quvchi 4 xonali ID raqamini o‘qish
     const idSampleRadius = STUDENT_ID_CONFIG.radiusPx * OMR_PARAMS.samplingRadiusFactor;
+    const idMinFill = Math.min(OMR_PARAMS.idMinFillRatio, adaptiveParams.minFillRatio);
+    const idMinDelta = Math.min(OMR_PARAMS.idMinDominanceDelta, adaptiveParams.minDominanceDelta);
+
     const studentIdRows = getStudentIdRows();
     const studentIdRowsResult = studentIdRows.map((row) => {
       const measurements = row.bubbles.map((b) => ({
         value: b.value,
-        fillRatio: measureCircleFillRatio(warpedBin, b.xPx, b.yPx, idSampleRadius),
+        fillRatio: measureBubbleFillMicroAligned(warpedBin, b.xPx, b.yPx, idSampleRadius),
       }));
       const classified = classifyRow(measurements, {
-        minFillRatio: OMR_PARAMS.idMinFillRatio,
-        minDominanceDelta: OMR_PARAMS.idMinDominanceDelta,
-        multiMarkRatio: OMR_PARAMS.multiMarkRatio,
+        minFillRatio: idMinFill,
+        minDominanceDelta: idMinDelta,
+        multiMarkRatio: adaptiveParams.multiMarkRatio,
         multiMarkDeltaMax: OMR_PARAMS.multiMarkDeltaMax,
       });
       return {
@@ -574,15 +718,8 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       .map((r) => (r.status === 'MARKED' && r.selected !== null ? r.selected : '?'))
       .join('');
 
-    // 30 ta savol doirachalarini o‘qish
-    const qSampleRadius = QUESTION_CONFIG.radiusPx * OMR_PARAMS.samplingRadiusFactor;
-    const questionRows = getQuestionRows();
-    const questionRowsResult = questionRows.map((row) => {
-      const measurements = row.bubbles.map((b) => ({
-        value: b.option,
-        fillRatio: measureCircleFillRatio(warpedBin, b.xPx, b.yPx, qSampleRadius),
-      }));
-      const classified = classifyRow(measurements, OMR_PARAMS);
+    const questionRowsResult = questionRows.map((row, idx) => {
+      const classified = classifyRow(rawQuestionMeasurements[idx], adaptiveParams);
       return {
         questionNumber: row.questionNumber,
         ...classified,
@@ -617,6 +754,12 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       questionRowsResult,
       studentAnswers,
       grading,
+      diagnostics: {
+        sharpness,
+        emptyBaseline: adaptiveParams.emptyBaseline,
+        inkLevel: adaptiveParams.inkLevel,
+        appliedMinFillRatio: adaptiveParams.minFillRatio,
+      },
     };
   } finally {
     srcMat.delete();
@@ -624,8 +767,13 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
     if (srcTri) srcTri.delete();
     if (dstTri) dstTri.delete();
     if (M) M.delete();
+    if (chR) chR.delete();
+    if (chG) chG.delete();
+    if (channels) channels.delete();
     warpedRgba.delete();
-    warpedGray.delete();
+    inkGray.delete();
+    bgEst.delete();
+    normGray.delete();
     warpedBlur.delete();
     warpedBin.delete();
   }
