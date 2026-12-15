@@ -1,0 +1,18 @@
+{
+  "name": "OMR Test Tekshiruvchi",
+  "short_name": "OMR Skaner",
+  "description": "O‘qituvchilar uchun A4 javoblar varaqasi va OpenCV.js asosidagi OMR test tekshirish PWA ilovasi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "uz",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

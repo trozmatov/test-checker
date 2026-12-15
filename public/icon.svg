@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#0f172a" />
+  <rect x="18" y="18" width="92" height="92" rx="14" fill="#ffffff" />
+  <!-- 4 corner anchor markers -->
+  <rect x="25" y="25" width="12" height="12" rx="2" fill="#0f172a" />
+  <rect x="91" y="25" width="12" height="12" rx="2" fill="#0f172a" />
+  <rect x="25" y="91" width="12" height="12" rx="2" fill="#0f172a" />
+  <rect x="91" y="91" width="12" height="12" rx="2" fill="#0f172a" />
+  <!-- Sample OMR rows -->
+  <circle cx="48" cy="54" r="6" stroke="#9ca3af" stroke-width="2.5" />
+  <circle cx="64" cy="54" r="6" fill="#10b981" />
+  <circle cx="80" cy="54" r="6" stroke="#9ca3af" stroke-width="2.5" />
+
+  <circle cx="48" cy="74" r="6" fill="#0f172a" />
+  <circle cx="64" cy="74" r="6" stroke="#9ca3af" stroke-width="2.5" />
+  <circle cx="80" cy="74" r="6" stroke="#9ca3af" stroke-width="2.5" />
+
+  <!-- Green verification badge -->
+  <circle cx="92" cy="84" r="14" fill="#10b981" />
+  <path
+    d="M86 84.5L90.2 88.7L98.5 80.2"
+    stroke="#ffffff"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
