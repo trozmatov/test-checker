@@ -1250,12 +1250,13 @@ onUnmounted(() => {
 
             <div class="flex items-center gap-1">
               <button
-                v-for="opt in QUESTION_CONFIG.options"
+                v-for="opt in item.options"
                 :key="`${item.questionNumber}-${opt}`"
                 type="button"
                 @click.stop="setQuestionAnswer(item.questionNumber, opt)"
                 :class="[
-                  'h-7 w-7 rounded-lg font-semibold transition',
+                  'h-7 rounded-lg font-semibold transition',
+                  item.options.length > 4 ? 'w-6 text-[11px]' : 'w-7',
                   item.studentAnswer === opt
                     ? item.status === 'CORRECT'
                       ? 'bg-emerald-600 text-white'

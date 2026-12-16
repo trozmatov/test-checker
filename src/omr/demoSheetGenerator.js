@@ -66,18 +66,18 @@ export function createDemoScannedCanvas({ answerKey = [] } = {}) {
     });
   });
 
-  // 35 ta savolni bo‘yash (ko‘pchiligi to‘g‘ri, bir nechtasi xato, 1 bo‘sh, 1 ko‘p belgilangan)
+  // 35 ta savolni bo‘yash (1–32: A–D, 33–35: A–F)
   const qRows = getQuestionRows();
-  const options = QUESTION_CONFIG.options;
 
   qRows.forEach((row, idx) => {
-    const keyOpt = answerKey[idx] || options[idx % 4];
+    const rowOpts = row.options || QUESTION_CONFIG.options;
+    const keyOpt = answerKey[idx] || rowOpts[idx % rowOpts.length];
     const qNum = row.questionNumber;
     let chosen = [keyOpt];
 
     if (qNum === 4 || qNum === 13 || qNum === 25 || qNum === 33) {
-      const wrongIdx = (options.indexOf(keyOpt) + 1) % 4;
-      chosen = [options[wrongIdx]];
+      const wrongIdx = (Math.max(0, rowOpts.indexOf(keyOpt)) + 1) % rowOpts.length;
+      chosen = [rowOpts[wrongIdx]];
     } else if (qNum === 9) {
       chosen = []; // Bo‘sh qoldirilgan
     } else if (qNum === 18) {

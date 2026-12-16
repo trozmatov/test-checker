@@ -7,6 +7,7 @@ import {
   getWarpDestinationPoints,
   getStudentIdRows,
   getQuestionRows,
+  getOptionsForQuestion,
   normalizedToWarpPx,
 } from '../config/sheetConfig.js';
 
@@ -165,6 +166,7 @@ export function gradeAnswers(studentAnswers, answerKey, pointsPerQuestion = 1) {
 
     items.push({
       questionNumber: i + 1,
+      options: getOptionsForQuestion(i + 1),
       studentAnswer,
       correctAnswer,
       status,

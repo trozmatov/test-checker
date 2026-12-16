@@ -10,7 +10,7 @@ const DEFAULT_DEMO_TEST = {
     'A', 'B', 'C', 'D', 'A', 'C', 'B', 'D', 'A', 'B',
     'C', 'A', 'D', 'B', 'C', 'A', 'D', 'C', 'B', 'A',
     'B', 'D', 'A', 'C', 'B', 'D', 'C', 'A', 'B', 'D',
-    'A', 'C', 'B', 'D', 'A',
+    'A', 'C', 'E', 'F', 'E',
   ],
   pointsPerQuestion: 1,
 };
@@ -292,6 +292,15 @@ export function createDatabase(customPath, { seed = true } = {}) {
     if (stats.tests === 0) {
       upsertTest({ ...DEFAULT_DEMO_TEST, createdAt: new Date().toISOString() });
     } else {
+      const existing35 = getTest('demo-math-35');
+      if (
+        existing35 &&
+        listResults('demo-math-35').length === 0 &&
+        !['E', 'F'].includes(existing35.answerKey?.[32]) &&
+        !['E', 'F'].includes(existing35.answerKey?.[33])
+      ) {
+        upsertTest({ ...DEFAULT_DEMO_TEST, createdAt: existing35.createdAt });
+      }
       const oldDemo = getTest('demo-math-30');
       if (oldDemo && listResults('demo-math-30').length === 0) {
         deleteTest('demo-math-30');

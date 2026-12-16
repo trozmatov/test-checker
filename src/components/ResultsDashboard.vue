@@ -10,7 +10,7 @@ import {
   BarChart3,
 } from 'lucide-vue-next';
 import { useOmrStore } from '@/composables/useOmrStore.js';
-import { QUESTION_CONFIG } from '@/config/sheetConfig.js';
+import { QUESTION_CONFIG, getOptionsForQuestion } from '@/config/sheetConfig.js';
 import { buildResultsCsv, downloadCsvFile } from '@/utils/csvExport.js';
 
 const emit = defineEmits(['open-scanner']);
@@ -98,7 +98,7 @@ const questionAnalytics = computed(() => {
     let correct = 0;
     let wrong = 0;
     let blank = 0;
-    const optionCounts = { A: 0, B: 0, C: 0, D: 0, MULTI: 0, BLANK: 0 };
+    const optionCounts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, MULTI: 0, BLANK: 0 };
 
     for (const res of list) {
       const ans = res.studentAnswers?.[idx] || 'BLANK';
@@ -516,7 +516,10 @@ function handleExportCsv() {
             </div>
 
             <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span v-for="opt in QUESTION_CONFIG.options" :key="`opt-${q.questionNumber}-${opt}`">
+              <span
+                v-for="opt in getOptionsForQuestion(q.questionNumber)"
+                :key="`opt-${q.questionNumber}-${opt}`"
+              >
                 {{ opt }}: <strong class="text-slate-700 dark:text-slate-200">{{ q.optionCounts[opt] }}</strong>
               </span>
               <span v-if="q.optionCounts.BLANK > 0">

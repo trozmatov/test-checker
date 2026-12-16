@@ -64,6 +64,20 @@ const questionColumnHeaders = computed(() => [0, 1].map((colIdx) => {
   };
 }));
 
+const extendedHeader = computed(() => {
+  const firstExtRow = questionRows.find((r) => r.isExtended);
+  if (!firstExtRow) return null;
+  return {
+    lineY: ANCHOR_RECT.topMm + QUESTION_CONFIG.extendedSpec.headerLineDy,
+    textY: ANCHOR_RECT.topMm + QUESTION_CONFIG.extendedSpec.headerTextDy,
+    labelXMm: firstExtRow.labelXMm,
+    options: firstExtRow.bubbles.map((b) => ({
+      option: b.option,
+      xMm: b.xMm,
+    })),
+  };
+});
+
 const groupDividerLines = computed(() => {
   const lines = [];
   for (const row of questionRows) {
@@ -185,7 +199,7 @@ async function handleDownloadPdf() {
             A4 Javoblar varaqasi generatori
           </h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {{ QUESTION_CONFIG.questionCount }} ta savol (A–D) va 4 xonali o‘quvchi ID raqami uchun kalibrlangan chop etish shabloni.
+            {{ QUESTION_CONFIG.questionCount }} ta savol (1–32: A–D, 33–35: A–F) va 4 xonali o‘quvchi ID raqami uchun chop etish shabloni.
           </p>
         </div>
 
@@ -657,6 +671,40 @@ async function handleDownloadPdf() {
               stroke-width="0.25"
               stroke-dasharray="1.2 1.2"
             />
+
+            <!-- 33–35-savollar (A–F) uchun ichki bo‘lim sarlavhasi -->
+            <g v-if="extendedHeader">
+              <line
+                :x1="questionBox.x + questionBox.width / 2 + 3"
+                :y1="extendedHeader.lineY"
+                :x2="questionBox.x + questionBox.width - 3"
+                :y2="extendedHeader.lineY"
+                :stroke="PRINT_STYLE.guideLineColor"
+                stroke-width="0.35"
+              />
+              <text
+                :x="extendedHeader.labelXMm"
+                :y="extendedHeader.textY"
+                text-anchor="end"
+                font-size="2.7"
+                font-weight="700"
+                :fill="PRINT_STYLE.textPrimaryColor"
+              >
+                №
+              </text>
+              <text
+                v-for="opt in extendedHeader.options"
+                :key="`ext-head-${opt.option}`"
+                :x="opt.xMm"
+                :y="extendedHeader.textY"
+                text-anchor="middle"
+                font-size="2.75"
+                font-weight="700"
+                :fill="PRINT_STYLE.textPrimaryColor"
+              >
+                {{ opt.option }}
+              </text>
+            </g>
 
             <!-- 35 ta savol qatori -->
             <g v-for="row in questionRows" :key="`q-row-${row.questionNumber}`">

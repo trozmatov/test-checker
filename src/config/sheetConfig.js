@@ -187,13 +187,17 @@ export const STUDENT_ID_BUBBLES = Object.freeze(
 );
 
 /**
- * 35 ta savoldan iborat javoblar jadvali konfiguratsiyasi (2 ustun: 1–18 va 19–35).
+ * 35 ta savoldan iborat javoblar jadvali konfiguratsiyasi:
+ * - 1–32-savollar: 4 variant (A, B, C, D)
+ * - 33–35-savollar: 6 variant (A, B, C, D, E, F)
  */
 export const QUESTION_CONFIG = Object.freeze({
   questionCount: 35,
   columns: 2,
   rowsPerColumn: 18,
   options: Object.freeze(['A', 'B', 'C', 'D']),
+  extendedOptions: Object.freeze(['A', 'B', 'C', 'D', 'E', 'F']),
+  extendedQuestionStart: 33,
   radiusMm: 2.65,
   radiusPx: 2.65 * WARP_CONFIG.pxPerMm,
   radiusNormX: relMmToNormX(2.65),
@@ -208,20 +212,49 @@ export const QUESTION_CONFIG = Object.freeze({
     { column: 0, labelDx: 26.5, firstOptionDx: 38.0, optionPitchMm: 12.0 },
     { column: 1, labelDx: 101.5, firstOptionDx: 113.0, optionPitchMm: 12.0 },
   ]),
+  extendedSpec: Object.freeze({
+    labelDx: 95.0,
+    firstOptionDx: 103.0,
+    optionPitchMm: 9.4,
+    firstRowDy: 188.7,
+    headerLineDy: 178.8,
+    headerTextDy: 183.2,
+  }),
   firstRowDy: 76.2,
   rowPitchMm: 7.5,
 });
 
+/**
+ * Berilgan savol raqami uchun mavjud variantlar ro‘yxatini qaytaradi.
+ */
+export function getOptionsForQuestion(questionNumber) {
+  return questionNumber >= QUESTION_CONFIG.extendedQuestionStart
+    ? QUESTION_CONFIG.extendedOptions
+    : QUESTION_CONFIG.options;
+}
+
 export const QUESTION_BUBBLES = Object.freeze(
   Array.from({ length: QUESTION_CONFIG.questionCount }, (_, idx) => {
     const questionNumber = idx + 1;
+    const isExtended = questionNumber >= QUESTION_CONFIG.extendedQuestionStart;
     const column = idx < QUESTION_CONFIG.rowsPerColumn ? 0 : 1;
     const row = idx % QUESTION_CONFIG.rowsPerColumn;
     const colSpec = QUESTION_CONFIG.columnSpecs[column];
-    const dy = QUESTION_CONFIG.firstRowDy + row * QUESTION_CONFIG.rowPitchMm;
 
-    return QUESTION_CONFIG.options.map((option, optIdx) => {
-      const dx = colSpec.firstOptionDx + optIdx * colSpec.optionPitchMm;
+    const opts = getOptionsForQuestion(questionNumber);
+    const firstOptionDx = isExtended
+      ? QUESTION_CONFIG.extendedSpec.firstOptionDx
+      : colSpec.firstOptionDx;
+    const optionPitchMm = isExtended
+      ? QUESTION_CONFIG.extendedSpec.optionPitchMm
+      : colSpec.optionPitchMm;
+    const dy = isExtended
+      ? QUESTION_CONFIG.extendedSpec.firstRowDy +
+        (questionNumber - QUESTION_CONFIG.extendedQuestionStart) * QUESTION_CONFIG.rowPitchMm
+      : QUESTION_CONFIG.firstRowDy + row * QUESTION_CONFIG.rowPitchMm;
+
+    return opts.map((option, optIdx) => {
+      const dx = firstOptionDx + optIdx * optionPitchMm;
       return Object.freeze({
         id: `Q${questionNumber}_${option}`,
         questionNumber,
@@ -300,17 +333,24 @@ export function getStudentIdRows() {
 export function getQuestionRows() {
   return Array.from({ length: QUESTION_CONFIG.questionCount }, (_, idx) => {
     const questionNumber = idx + 1;
+    const isExtended = questionNumber >= QUESTION_CONFIG.extendedQuestionStart;
     const column = idx < QUESTION_CONFIG.rowsPerColumn ? 0 : 1;
     const row = idx % QUESTION_CONFIG.rowsPerColumn;
     const colSpec = QUESTION_CONFIG.columnSpecs[column];
-    const dy = QUESTION_CONFIG.firstRowDy + row * QUESTION_CONFIG.rowPitchMm;
+    const dy = isExtended
+      ? QUESTION_CONFIG.extendedSpec.firstRowDy +
+        (questionNumber - QUESTION_CONFIG.extendedQuestionStart) * QUESTION_CONFIG.rowPitchMm
+      : QUESTION_CONFIG.firstRowDy + row * QUESTION_CONFIG.rowPitchMm;
+    const labelDx = isExtended ? QUESTION_CONFIG.extendedSpec.labelDx : colSpec.labelDx;
     const { yMm } = normalizedToPaperMm(0, relMmToNormY(dy));
-    const { xMm: labelXMm } = normalizedToPaperMm(relMmToNormX(colSpec.labelDx), 0);
+    const { xMm: labelXMm } = normalizedToPaperMm(relMmToNormX(labelDx), 0);
 
     return {
       questionNumber,
       column,
       row,
+      isExtended,
+      options: getOptionsForQuestion(questionNumber),
       labelXMm,
       yMm,
       bubbles: QUESTION_BUBBLES.filter((b) => b.questionNumber === questionNumber).map((b) => {

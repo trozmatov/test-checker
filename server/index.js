@@ -12,7 +12,8 @@ const opencvScriptPath = path.resolve(
   '../node_modules/@techstark/opencv-js/dist/opencv.js'
 );
 
-const VALID_OPTIONS = new Set(['A', 'B', 'C', 'D']);
+const VALID_OPTIONS_STANDARD = new Set(['A', 'B', 'C', 'D']);
+const VALID_OPTIONS_EXTENDED = new Set(['A', 'B', 'C', 'D', 'E', 'F']);
 
 function validateTestPayload(body) {
   const title = typeof body?.title === 'string' ? body.title.trim() : '';
@@ -29,8 +30,13 @@ function validateTestPayload(body) {
   }
 
   const normalizedKey = answerKey.map((k) => String(k).trim().toUpperCase());
-  if (!normalizedKey.every((k) => VALID_OPTIONS.has(k))) {
-    return { error: 'Kalit faqat A, B, C yoki D harflaridan iborat bo‘lishi kerak.' };
+  const validAll = normalizedKey.every((k, idx) =>
+    idx >= 32 ? VALID_OPTIONS_EXTENDED.has(k) : VALID_OPTIONS_STANDARD.has(k)
+  );
+  if (!validAll) {
+    return {
+      error: 'Kalit 1–32-savollar uchun A–D, 33–35-savollar uchun esa A–F harflaridan iborat bo‘lishi kerak.',
+    };
   }
 
   const pointsPerQuestion = Number(body?.pointsPerQuestion ?? 1);

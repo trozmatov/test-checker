@@ -15,7 +15,7 @@ const ANSWER_KEY_35 = [
   'A', 'B', 'C', 'D', 'A', 'C', 'B', 'D', 'A', 'B',
   'C', 'A', 'D', 'B', 'C', 'A', 'D', 'C', 'B', 'A',
   'B', 'D', 'A', 'C', 'B', 'D', 'C', 'A', 'B', 'D',
-  'A', 'C', 'B', 'D', 'A',
+  'A', 'C', 'E', 'F', 'E',
 ];
 
 function escapeXml(str) {
@@ -105,6 +105,20 @@ function renderInnerSheet({ studentName, groupName, studentCode, questionMarks }
     })
     .join('\n    ');
 
+  const firstExtRow = qRows.find((r) => r.isExtended);
+  const extLineY = ANCHOR_RECT.topMm + QUESTION_CONFIG.extendedSpec.headerLineDy;
+  const extTextY = ANCHOR_RECT.topMm + QUESTION_CONFIG.extendedSpec.headerTextDy;
+  const extHeaderXml = firstExtRow
+    ? `<line x1="${qBoxX + qBoxW / 2 + 3}" y1="${extLineY}" x2="${qBoxX + qBoxW - 3}" y2="${extLineY}" stroke="${PRINT_STYLE.guideLineColor}" stroke-width="0.35" />
+    <text x="${firstExtRow.labelXMm}" y="${extTextY}" text-anchor="end" font-size="2.7" font-weight="700" fill="${PRINT_STYLE.textPrimaryColor}">№</text>
+    ${firstExtRow.bubbles
+      .map(
+        (b) =>
+          `<text x="${b.xMm}" y="${extTextY}" text-anchor="middle" font-size="2.75" font-weight="700" fill="${PRINT_STYLE.textPrimaryColor}">${b.option}</text>`
+      )
+      .join('\n    ')}`
+    : '';
+
   const qRowsXml = qRows
     .map((row, idx) => {
       const marked = questionMarks[idx] || [];
@@ -173,6 +187,7 @@ function renderInnerSheet({ studentName, groupName, studentCode, questionMarks }
   <line x1="${qBoxX + 3}" y1="${qBoxY + 8.0}" x2="${qBoxX + qBoxW - 3}" y2="${qBoxY + 8.0}" stroke="${PRINT_STYLE.guideLineColor}" stroke-width="0.35" />
   <line x1="${qBoxX + qBoxW / 2}" y1="${qBoxY + 3.5}" x2="${qBoxX + qBoxW / 2}" y2="${qBoxY + qBoxH - 3.5}" stroke="${PRINT_STYLE.guideLineColor}" stroke-width="0.35" />
   ${dividersXml}
+  ${extHeaderXml}
   ${qRowsXml}
 
   <text x="105" y="290" text-anchor="middle" font-size="2.5" fill="${PRINT_STYLE.textMutedColor}">OMR-35 v1.0 • 170×220 mm kalibrlangan shablon • Qora burchak belgilarini buklamang va ustiga yozmang</text>

@@ -15,7 +15,7 @@ import {
   Wand2,
 } from 'lucide-vue-next';
 import { useOmrStore } from '@/composables/useOmrStore.js';
-import { QUESTION_CONFIG } from '@/config/sheetConfig.js';
+import { QUESTION_CONFIG, getOptionsForQuestion } from '@/config/sheetConfig.js';
 
 const emit = defineEmits(['open-scanner']);
 
@@ -56,14 +56,16 @@ watch(formQuestionCount, (newCount) => {
 });
 
 function handleKeyTextInput(event) {
-  const cleaned = event.target.value
-    .toUpperCase()
-    .replace(/[^ABCD]/g, '')
-    .slice(0, formQuestionCount.value);
-  const next = Array.from(
-    { length: formQuestionCount.value },
-    (_, idx) => cleaned[idx] || ''
-  );
+  const raw = event.target.value.toUpperCase();
+  const next = Array(formQuestionCount.value).fill('');
+  let writeIdx = 0;
+  for (const ch of raw) {
+    if (writeIdx >= formQuestionCount.value) break;
+    if (getOptionsForQuestion(writeIdx + 1).includes(ch)) {
+      next[writeIdx] = ch;
+      writeIdx += 1;
+    }
+  }
   formKeyArray.value = next;
 }
 
@@ -74,11 +76,10 @@ function setSingleKey(idx, option) {
 }
 
 function fillSampleKeys() {
-  const opts = QUESTION_CONFIG.options;
-  formKeyArray.value = Array.from(
-    { length: formQuestionCount.value },
-    () => opts[Math.floor(Math.random() * opts.length)]
-  );
+  formKeyArray.value = Array.from({ length: formQuestionCount.value }, (_, idx) => {
+    const opts = getOptionsForQuestion(idx + 1);
+    return opts[Math.floor(Math.random() * opts.length)];
+  });
 }
 
 function clearAllKeys() {
@@ -411,7 +412,7 @@ async function submitStudentForm() {
 
           <!-- Tugmalar orqali kiritish -->
           <p class="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200">
-            2-usul: A / B / C / D tugmalarini bosib chiqish
+            2-usul: Variant tugmalarini bosib chiqish (1–32: A–D, 33–35: A–F)
           </p>
           <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <div
@@ -424,12 +425,13 @@ async function submitStudentForm() {
               </span>
               <div class="flex items-center gap-1">
                 <button
-                  v-for="opt in QUESTION_CONFIG.options"
+                  v-for="opt in getOptionsForQuestion(idx + 1)"
                   :key="`btn-${idx}-${opt}`"
                   type="button"
                   @click="setSingleKey(idx, opt)"
                   :class="[
-                    'h-7 w-7 rounded-lg text-xs font-semibold transition',
+                    'h-7 rounded-lg text-xs font-semibold transition',
+                    idx + 1 >= QUESTION_CONFIG.extendedQuestionStart ? 'w-6' : 'w-7',
                     formKeyArray[idx] === opt
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',

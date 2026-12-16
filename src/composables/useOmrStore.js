@@ -30,7 +30,7 @@ const DEFAULT_TEST = {
     'A', 'B', 'C', 'D', 'A', 'C', 'B', 'D', 'A', 'B',
     'C', 'A', 'D', 'B', 'C', 'A', 'D', 'C', 'B', 'A',
     'B', 'D', 'A', 'C', 'B', 'D', 'C', 'A', 'B', 'D',
-    'A', 'C', 'B', 'D', 'A',
+    'A', 'C', 'E', 'F', 'E',
   ],
   pointsPerQuestion: 1,
   createdAt: new Date().toISOString(),
@@ -70,8 +70,10 @@ const rawTests =
   Array.isArray(initialTests) && initialTests.length > 0 ? initialTests : [DEFAULT_TEST];
 const migratedTests =
   rawTests.length === 1 &&
-  rawTests[0].id === 'demo-math-30' &&
-  !initialResults.some((r) => r.testId === 'demo-math-30')
+  ((rawTests[0].id === 'demo-math-30' && !initialResults.some((r) => r.testId === 'demo-math-30')) ||
+    (rawTests[0].id === 'demo-math-35' &&
+      !initialResults.some((r) => r.testId === 'demo-math-35') &&
+      !['E', 'F'].includes(rawTests[0].answerKey?.[32])))
     ? [DEFAULT_TEST]
     : rawTests;
 
