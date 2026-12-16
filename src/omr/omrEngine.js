@@ -270,44 +270,19 @@ function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/**
- * 4 ta qora tayanch kvadrat markazini OpenCV orqali aniqlash.
- */
-export function detectAnchorMarkers(cv, rgbaMat) {
-  const imgWidth = rgbaMat.cols;
-  const imgHeight = rgbaMat.rows;
+function extractMarkerCandidates(cv, gray, thresh, imgWidth, imgHeight) {
   const imgArea = imgWidth * imgHeight;
-
-  const gray = new cv.Mat();
-  const blurred = new cv.Mat();
-  const thresh = new cv.Mat();
   const kernel = cv.Mat.ones(3, 3, cv.CV_8U);
+  const closed = new cv.Mat();
   const contours = new cv.MatVector();
   const hierarchy = new cv.Mat();
 
   try {
-    cv.cvtColor(rgbaMat, gray, cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+    cv.morphologyEx(thresh, closed, cv.MORPH_CLOSE, kernel);
+    cv.findContours(closed, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
 
-    let blockSize = Math.round(Math.min(imgWidth, imgHeight) * 0.045);
-    if (blockSize % 2 === 0) blockSize += 1;
-    blockSize = Math.max(15, Math.min(51, blockSize));
-
-    cv.adaptiveThreshold(
-      blurred,
-      thresh,
-      255,
-      cv.ADAPTIVE_THRESH_GAUSSIAN_C,
-      cv.THRESH_BINARY_INV,
-      blockSize,
-      10
-    );
-
-    cv.morphologyEx(thresh, thresh, cv.MORPH_CLOSE, kernel);
-    cv.findContours(thresh, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
-
-    const minArea = Math.max(36, imgArea * 0.00022);
-    const maxArea = imgArea * 0.04;
+    const minArea = Math.max(36, imgArea * 0.0002);
+    const maxArea = imgArea * 0.045;
     const rawCandidates = [];
 
     for (let i = 0; i < contours.size(); i += 1) {
@@ -322,7 +297,7 @@ export function detectAnchorMarkers(cv, rgbaMat) {
         const perimeter = cv.arcLength(contour, true);
         if (perimeter <= 0) continue;
 
-        cv.approxPolyDP(contour, approx, 0.04 * perimeter, true);
+        cv.approxPolyDP(contour, approx, 0.045 * perimeter, true);
         if (approx.rows < 4 || approx.rows > 6) continue;
 
         const rect = cv.minAreaRect(contour);
@@ -333,10 +308,10 @@ export function detectAnchorMarkers(cv, rgbaMat) {
         const minSide = Math.min(rw, rh);
         const maxSide = Math.max(rw, rh);
         const aspect = minSide / maxSide;
-        if (aspect < 0.65) continue;
+        if (aspect < 0.62) continue;
 
         const rectangularity = area / (rw * rh);
-        if (rectangularity < 0.7) continue;
+        if (rectangularity < 0.68) continue;
 
         cv.convexHull(contour, hull, false, true);
         const hullArea = cv.contourArea(hull);
@@ -344,21 +319,50 @@ export function detectAnchorMarkers(cv, rgbaMat) {
         if (solidity < OMR_PARAMS.markerSolidityMin) continue;
 
         const bound = cv.boundingRect(contour);
-        const roi = thresh.roi(bound);
+        const roiBin = thresh.roi(bound);
         let fillMean = 0;
         try {
-          fillMean = cv.mean(roi)[0];
+          fillMean = cv.mean(roiBin)[0];
         } finally {
-          roi.delete();
+          roiBin.delete();
         }
-        if (fillMean < 160) continue;
+        if (fillMean < 155) continue;
+
+        // Marker atrofida yorug‘ oq bo‘sh joy (quiet zone) borligini tekshirish
+        const pad = Math.max(4, Math.round(Math.max(bound.width, bound.height) * 0.35));
+        const ox1 = Math.max(0, bound.x - pad);
+        const oy1 = Math.max(0, bound.y - pad);
+        const ox2 = Math.min(imgWidth, bound.x + bound.width + pad);
+        const oy2 = Math.min(imgHeight, bound.y + bound.height + pad);
+        const outerRect = new cv.Rect(ox1, oy1, ox2 - ox1, oy2 - oy1);
+
+        const innerAreaPx = bound.width * bound.height;
+        const outerAreaPx = outerRect.width * outerRect.height;
+        let ringContrast = 0;
+        if (outerAreaPx > innerAreaPx) {
+          const roiInnerGray = gray.roi(bound);
+          const roiOuterGray = gray.roi(outerRect);
+          try {
+            const innerGrayMean = cv.mean(roiInnerGray)[0];
+            const outerGrayMean = cv.mean(roiOuterGray)[0];
+            const ringMean =
+              (outerGrayMean * outerAreaPx - innerGrayMean * innerAreaPx) /
+              (outerAreaPx - innerAreaPx);
+            ringContrast = ringMean - innerGrayMean;
+          } finally {
+            roiInnerGray.delete();
+            roiOuterGray.delete();
+          }
+          if (ringContrast < 26) continue;
+        }
 
         const moments = cv.moments(contour);
         if (moments.m00 <= 0) continue;
         const cx = moments.m10 / moments.m00;
         const cy = moments.m01 / moments.m00;
 
-        const score = aspect * 0.35 + solidity * 0.35 + rectangularity * 0.3;
+        const contrastBonus = Math.min(1, ringContrast / 120) * 0.15;
+        const score = aspect * 0.3 + solidity * 0.3 + rectangularity * 0.25 + contrastBonus;
         rawCandidates.push({ x: cx, y: cy, area, score, aspect, solidity });
       } finally {
         approx.delete();
@@ -367,7 +371,6 @@ export function detectAnchorMarkers(cv, rgbaMat) {
       }
     }
 
-    // Bir kvadratning ichki/tashqi konturlari takrorlanishini olib tashlash
     rawCandidates.sort((a, b) => b.score - a.score);
     const deduped = [];
     const dedupDist = Math.max(10, Math.min(imgWidth, imgHeight) * 0.015);
@@ -375,83 +378,183 @@ export function detectAnchorMarkers(cv, rgbaMat) {
       const duplicate = deduped.some((existing) => dist(existing, cand) < dedupDist);
       if (!duplicate) deduped.push(cand);
     }
-
-    if (deduped.length < 4) {
-      return { found: false, corners: null, candidateCount: deduped.length, quadAreaRatio: 0 };
-    }
-
-    const topCands = deduped.slice(0, 14);
-    const idealRatio = 170 / 220; // 0.7727 (A4 tayanch to‘rtburchak nisbati)
-    let bestQuad = null;
-    let bestQuadScore = -Infinity;
-    let bestQuadAreaRatio = 0;
-
-    for (let a = 0; a < topCands.length - 3; a += 1) {
-      for (let b = a + 1; b < topCands.length - 2; b += 1) {
-        for (let c = b + 1; c < topCands.length - 1; c += 1) {
-          for (let d = c + 1; d < topCands.length; d += 1) {
-            const combo = [topCands[a], topCands[b], topCands[c], topCands[d]];
-            const areas = combo.map((p) => p.area);
-            const areaRatioMarkers = Math.max(...areas) / Math.min(...areas);
-            if (areaRatioMarkers > 3.0) continue;
-
-            const ordered = orderCorners(combo);
-            if (!isConvexQuad(ordered)) continue;
-
-            const qArea = polygonArea(ordered);
-            const qAreaRatio = qArea / imgArea;
-            if (qAreaRatio < 0.08) continue;
-
-            const topLen = dist(ordered[0], ordered[1]);
-            const rightLen = dist(ordered[1], ordered[2]);
-            const bottomLen = dist(ordered[2], ordered[3]);
-            const leftLen = dist(ordered[3], ordered[0]);
-
-            const horizBalance = Math.min(topLen, bottomLen) / Math.max(topLen, bottomLen);
-            const vertBalance = Math.min(leftLen, rightLen) / Math.max(leftLen, rightLen);
-            if (horizBalance < 0.55 || vertBalance < 0.55) continue;
-
-            const avgWidth = (topLen + bottomLen) * 0.5;
-            const avgHeight = (leftLen + rightLen) * 0.5;
-            const quadAspect = avgWidth / Math.max(1, avgHeight);
-            if (quadAspect < 0.48 || quadAspect > 1.25) continue;
-
-            const aspectFit = 1 - Math.min(1, Math.abs(quadAspect - idealRatio) / idealRatio);
-            const avgCandScore = combo.reduce((s, p) => s + p.score, 0) / 4;
-            const totalScore =
-              qAreaRatio * 2.2 + horizBalance * 1.1 + vertBalance * 1.1 + aspectFit * 1.5 + avgCandScore;
-
-            if (totalScore > bestQuadScore) {
-              bestQuadScore = totalScore;
-              bestQuad = ordered.map((p) => ({ x: p.x, y: p.y }));
-              bestQuadAreaRatio = qAreaRatio;
-            }
-          }
-        }
-      }
-    }
-
-    if (!bestQuad) {
-      return { found: false, corners: null, candidateCount: deduped.length, quadAreaRatio: 0 };
-    }
-
-    return {
-      found: true,
-      corners: bestQuad,
-      candidateCount: deduped.length,
-      quadAreaRatio: bestQuadAreaRatio,
-    };
+    return deduped;
   } finally {
-    gray.delete();
-    blurred.delete();
-    thresh.delete();
     kernel.delete();
+    closed.delete();
     contours.delete();
     hierarchy.delete();
   }
 }
 
-function measureCircleFillRatio(binaryMat, centerX, centerY, radiusPx) {
+function findBestAnchorQuad(deduped, imgArea) {
+  if (deduped.length < 4) {
+    return { found: false, corners: null, candidateCount: deduped.length, quadAreaRatio: 0 };
+  }
+
+  const topCands = deduped.slice(0, 14);
+  const idealRatio = 170 / 220; // 0.7727 (A4 tayanch to‘rtburchak nisbati)
+  let bestQuad = null;
+  let bestQuadScore = -Infinity;
+  let bestQuadAreaRatio = 0;
+
+  for (let a = 0; a < topCands.length - 3; a += 1) {
+    for (let b = a + 1; b < topCands.length - 2; b += 1) {
+      for (let c = b + 1; c < topCands.length - 1; c += 1) {
+        for (let d = c + 1; d < topCands.length; d += 1) {
+          const combo = [topCands[a], topCands[b], topCands[c], topCands[d]];
+          const areas = combo.map((p) => p.area);
+          const areaRatioMarkers = Math.max(...areas) / Math.min(...areas);
+          if (areaRatioMarkers > 3.2) continue;
+
+          const ordered = orderCorners(combo);
+          if (!isConvexQuad(ordered)) continue;
+
+          const qArea = polygonArea(ordered);
+          const qAreaRatio = qArea / imgArea;
+          if (qAreaRatio < 0.08) continue;
+
+          const topLen = dist(ordered[0], ordered[1]);
+          const rightLen = dist(ordered[1], ordered[2]);
+          const bottomLen = dist(ordered[2], ordered[3]);
+          const leftLen = dist(ordered[3], ordered[0]);
+
+          const horizBalance = Math.min(topLen, bottomLen) / Math.max(topLen, bottomLen);
+          const vertBalance = Math.min(leftLen, rightLen) / Math.max(leftLen, rightLen);
+          if (horizBalance < 0.55 || vertBalance < 0.55) continue;
+
+          const avgWidth = (topLen + bottomLen) * 0.5;
+          const avgHeight = (leftLen + rightLen) * 0.5;
+          const quadAspect = avgWidth / Math.max(1, avgHeight);
+          if (quadAspect < 0.48 || quadAspect > 1.25) continue;
+
+          const aspectFit = 1 - Math.min(1, Math.abs(quadAspect - idealRatio) / idealRatio);
+          const avgCandScore = combo.reduce((s, p) => s + p.score, 0) / 4;
+          const totalScore =
+            qAreaRatio * 2.2 + horizBalance * 1.1 + vertBalance * 1.1 + aspectFit * 1.5 + avgCandScore;
+
+          if (totalScore > bestQuadScore) {
+            bestQuadScore = totalScore;
+            bestQuad = ordered.map((p) => ({ x: p.x, y: p.y, area: p.area }));
+            bestQuadAreaRatio = qAreaRatio;
+          }
+        }
+      }
+    }
+  }
+
+  if (!bestQuad) {
+    return { found: false, corners: null, candidateCount: deduped.length, quadAreaRatio: 0 };
+  }
+
+  return {
+    found: true,
+    corners: bestQuad,
+    candidateCount: deduped.length,
+    quadAreaRatio: bestQuadAreaRatio,
+  };
+}
+
+function refineCornerCentroid(grayMat, pt) {
+  const r = Math.max(6, Math.round(Math.sqrt(pt.area || 400) * 0.7));
+  const xMin = Math.max(0, Math.round(pt.x - r));
+  const yMin = Math.max(0, Math.round(pt.y - r));
+  const xMax = Math.min(grayMat.cols - 1, Math.round(pt.x + r));
+  const yMax = Math.min(grayMat.rows - 1, Math.round(pt.y + r));
+
+  let minVal = 255;
+  let maxVal = 0;
+  for (let y = yMin; y <= yMax; y += 1) {
+    for (let x = xMin; x <= xMax; x += 1) {
+      const v = grayMat.ucharAt(y, x);
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+  }
+
+  const cutoff = minVal + (maxVal - minVal) * 0.45;
+  let sumW = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let y = yMin; y <= yMax; y += 1) {
+    for (let x = xMin; x <= xMax; x += 1) {
+      const v = grayMat.ucharAt(y, x);
+      if (v <= cutoff) {
+        const w = cutoff - v + 1;
+        sumW += w;
+        sumX += x * w;
+        sumY += y * w;
+      }
+    }
+  }
+
+  if (sumW <= 0) return { x: pt.x, y: pt.y };
+  return { x: sumX / sumW, y: sumY / sumW };
+}
+
+/**
+ * 4 ta qora tayanch kvadrat markazini OpenCV orqali aniqlash (adaptive + Otsu zaxira + sub-pixel markaz).
+ */
+export function detectAnchorMarkers(cv, rgbaMat) {
+  const imgWidth = rgbaMat.cols;
+  const imgHeight = rgbaMat.rows;
+  const imgArea = imgWidth * imgHeight;
+
+  const gray = new cv.Mat();
+  const blurred = new cv.Mat();
+  const thresh = new cv.Mat();
+  const otsuThresh = new cv.Mat();
+
+  try {
+    cv.cvtColor(rgbaMat, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+
+    let blockSize = Math.round(Math.min(imgWidth, imgHeight) * 0.095);
+    if (blockSize % 2 === 0) blockSize += 1;
+    blockSize = Math.max(25, Math.min(131, blockSize));
+
+    cv.adaptiveThreshold(
+      blurred,
+      thresh,
+      255,
+      cv.ADAPTIVE_THRESH_GAUSSIAN_C,
+      cv.THRESH_BINARY_INV,
+      blockSize,
+      10
+    );
+
+    const adaptiveCands = extractMarkerCandidates(cv, gray, thresh, imgWidth, imgHeight);
+    let quadResult = findBestAnchorQuad(adaptiveCands, imgArea);
+
+    if (!quadResult.found) {
+      cv.threshold(blurred, otsuThresh, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
+      const otsuCands = extractMarkerCandidates(cv, gray, otsuThresh, imgWidth, imgHeight);
+      const otsuResult = findBestAnchorQuad(otsuCands, imgArea);
+      if (otsuResult.found) {
+        quadResult = otsuResult;
+      }
+    }
+
+    if (!quadResult.found) {
+      return quadResult;
+    }
+
+    const refinedCorners = quadResult.corners.map((pt) => refineCornerCentroid(gray, pt));
+    return {
+      found: true,
+      corners: refinedCorners,
+      candidateCount: quadResult.candidateCount,
+      quadAreaRatio: quadResult.quadAreaRatio,
+    };
+  } finally {
+    gray.delete();
+    blurred.delete();
+    thresh.delete();
+    otsuThresh.delete();
+  }
+}
+
+function measureCircleFusedAt(normGrayMat, binaryMat, centerX, centerY, radiusPx) {
   const cx = Math.round(centerX);
   const cy = Math.round(centerY);
   const r = Math.max(2, Math.round(radiusPx));
@@ -464,6 +567,7 @@ function measureCircleFillRatio(binaryMat, centerX, centerY, radiusPx) {
 
   let total = 0;
   let filled = 0;
+  let darknessSum = 0;
 
   for (let y = yMin; y <= yMax; y += 1) {
     const dy = y - cy;
@@ -475,18 +579,24 @@ function measureCircleFillRatio(binaryMat, centerX, centerY, radiusPx) {
         if (binaryMat.ucharAt(y, x) > 127) {
           filled += 1;
         }
+        const g = normGrayMat.ucharAt(y, x);
+        const dark = Math.max(0, Math.min(1, (242 - g) / 180));
+        darknessSum += dark;
       }
     }
   }
 
-  return total > 0 ? filled / total : 0;
+  if (total === 0) return 0;
+  const binRatio = filled / total;
+  const darknessMean = darknessSum / total;
+  return 0.6 * darknessMean + 0.4 * binRatio;
 }
 
 /**
  * Qog‘oz biroz egilgan yoki bosma siljish bo‘lganda doiracha markazini ±2 px
- * doirada mikro-moslashtirib eng yuqori qoralik ulushini o‘lchaydi.
+ * doirada mikro-moslashtirib kombinatsiyalangan qoralik balini o‘lchaydi.
  */
-function measureBubbleFillMicroAligned(binaryMat, centerX, centerY, radiusPx) {
+function measureBubbleFillMicroAligned(normGrayMat, binaryMat, centerX, centerY, radiusPx) {
   const offsets = [
     [0, 0],
     [-2, 0],
@@ -496,8 +606,8 @@ function measureBubbleFillMicroAligned(binaryMat, centerX, centerY, radiusPx) {
   ];
   let best = 0;
   for (const [ox, oy] of offsets) {
-    const ratio = measureCircleFillRatio(binaryMat, centerX + ox, centerY + oy, radiusPx);
-    if (ratio > best) best = ratio;
+    const score = measureCircleFusedAt(normGrayMat, binaryMat, centerX + ox, centerY + oy, radiusPx);
+    if (score > best) best = score;
   }
   return best;
 }
@@ -579,12 +689,12 @@ export function computeAdaptiveThresholds(rowsMeasurements, baseParams = OMR_PAR
   const spread = Math.max(0.01, inkLevel - emptyBaseline);
 
   const rawMinFill = emptyBaseline + spread * 0.56;
-  const minFillRatio = Number(Math.max(0.32, Math.min(baseParams.minFillRatio, rawMinFill)).toFixed(3));
+  const minFillRatio = Number(Math.max(0.28, Math.min(baseParams.minFillRatio, rawMinFill)).toFixed(3));
   const minDominanceDelta = Number(
     Math.max(0.1, Math.min(baseParams.minDominanceDelta, spread * 0.32)).toFixed(3)
   );
   const multiMarkRatio = Number(
-    Math.max(0.29, Math.min(baseParams.multiMarkRatio, minFillRatio - 0.03)).toFixed(3)
+    Math.max(0.26, Math.min(baseParams.multiMarkRatio, minFillRatio - 0.03)).toFixed(3)
   );
 
   return {
@@ -598,10 +708,9 @@ export function computeAdaptiveThresholds(rowsMeasurements, baseParams = OMR_PAR
 }
 
 /**
- * Kanvasdagi tasvirdan burchaklarni topish, tekislash va barcha 180 doirachani o‘qish.
+ * RGBA OpenCV Mat obyektidan burchaklarni topish, tekislash va barcha 186 doirachani o‘qish.
  */
-export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion = 1) {
-  const srcMat = cv.imread(sourceCanvas);
+export function scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion = 1) {
   let workingRgba = srcMat;
   let downscaled = null;
   let scaleFactor = 1;
@@ -678,23 +787,23 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       cv.ADAPTIVE_THRESH_GAUSSIAN_C,
       cv.THRESH_BINARY_INV,
       51,
-      14
+      24
     );
 
-    // Savollar doirachalarini mikro-moslashtirish bilan o‘qish va dinamik chegara hisoblash
-    const qSampleRadius = QUESTION_CONFIG.radiusPx * OMR_PARAMS.samplingRadiusFactor;
+    // Savollar doirachalarini mikro-moslashtirish va kombinatsiyalangan qoralik bilan o‘qish
+    const qSampleRadius = QUESTION_CONFIG.radiusPx * 0.68;
     const questionRows = getQuestionRows();
     const rawQuestionMeasurements = questionRows.map((row) =>
       row.bubbles.map((b) => ({
         value: b.option,
-        fillRatio: measureBubbleFillMicroAligned(warpedBin, b.xPx, b.yPx, qSampleRadius),
+        fillRatio: measureBubbleFillMicroAligned(normGray, warpedBin, b.xPx, b.yPx, qSampleRadius),
       }))
     );
 
     const adaptiveParams = computeAdaptiveThresholds(rawQuestionMeasurements, OMR_PARAMS);
 
     // O‘quvchi 4 xonali ID raqamini o‘qish
-    const idSampleRadius = STUDENT_ID_CONFIG.radiusPx * OMR_PARAMS.samplingRadiusFactor;
+    const idSampleRadius = STUDENT_ID_CONFIG.radiusPx * 0.68;
     const idMinFill = Math.min(OMR_PARAMS.idMinFillRatio, adaptiveParams.minFillRatio);
     const idMinDelta = Math.min(OMR_PARAMS.idMinDominanceDelta, adaptiveParams.minDominanceDelta);
 
@@ -702,7 +811,7 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
     const studentIdRowsResult = studentIdRows.map((row) => {
       const measurements = row.bubbles.map((b) => ({
         value: b.value,
-        fillRatio: measureBubbleFillMicroAligned(warpedBin, b.xPx, b.yPx, idSampleRadius),
+        fillRatio: measureBubbleFillMicroAligned(normGray, warpedBin, b.xPx, b.yPx, idSampleRadius),
       }));
       const classified = classifyRow(measurements, {
         minFillRatio: idMinFill,
@@ -736,11 +845,15 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
 
     const grading = gradeAnswers(studentAnswers, answerKey, pointsPerQuestion);
 
-    const warpedImageData = new ImageData(
-      new Uint8ClampedArray(warpedRgba.data),
-      WARP_CONFIG.totalWidthPx,
-      WARP_CONFIG.totalHeightPx
-    );
+    const warpedPixels = new Uint8ClampedArray(warpedRgba.data);
+    const warpedImageData =
+      typeof ImageData !== 'undefined'
+        ? new ImageData(warpedPixels, WARP_CONFIG.totalWidthPx, WARP_CONFIG.totalHeightPx)
+        : {
+            data: warpedPixels,
+            width: WARP_CONFIG.totalWidthPx,
+            height: WARP_CONFIG.totalHeightPx,
+          };
 
     const originalCorners = detection.corners.map((p) => ({
       x: p.x / scaleFactor,
@@ -764,7 +877,6 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
       },
     };
   } finally {
-    srcMat.delete();
     if (downscaled) downscaled.delete();
     if (srcTri) srcTri.delete();
     if (dstTri) dstTri.delete();
@@ -778,6 +890,18 @@ export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion =
     normGray.delete();
     warpedBlur.delete();
     warpedBin.delete();
+  }
+}
+
+/**
+ * Kanvasdagi tasvirdan burchaklarni topish, tekislash va barcha 186 doirachani o‘qish.
+ */
+export function scanAnswerSheet(cv, sourceCanvas, answerKey, pointsPerQuestion = 1) {
+  const srcMat = cv.imread(sourceCanvas);
+  try {
+    return scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion);
+  } finally {
+    srcMat.delete();
   }
 }
 

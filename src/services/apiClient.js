@@ -1,4 +1,4 @@
-const DEFAULT_TIMEOUT_MS = 4500;
+const DEFAULT_TIMEOUT_MS = 12000;
 
 export class ApiError extends Error {
   constructor(status, message, { isNetwork = false } = {}) {
@@ -15,6 +15,7 @@ async function request(path, { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT
   try {
     const res = await fetch(`/api${path}`, {
       method,
+      cache: 'no-store',
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,

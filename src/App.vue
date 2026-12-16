@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import {
   FileSpreadsheet,
   ScanLine,
@@ -27,6 +27,7 @@ const {
   lastSyncError,
   initStore,
   syncWithServer,
+  refreshFromServer,
   setStoragePreference,
 } = useOmrStore();
 
@@ -42,6 +43,12 @@ const navItems = [
 
 onMounted(() => {
   initStore();
+});
+
+watch(activeTab, (tab) => {
+  if (tab === 'scanner' || tab === 'tests' || tab === 'results') {
+    refreshFromServer();
+  }
 });
 </script>
 

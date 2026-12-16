@@ -100,6 +100,7 @@ const pendingSync = ref({
 });
 
 let initialized = false;
+let lastSyncAt = 0;
 
 function persistAllLocal() {
   writeStorage(STORAGE_KEYS.tests, tests.value);
@@ -216,6 +217,7 @@ export function useOmrStore() {
 
       ensureValidActiveTest();
       storageMode.value = 'sqlite';
+      lastSyncAt = Date.now();
       persistAllLocal();
       return true;
     } catch (err) {
@@ -227,9 +229,28 @@ export function useOmrStore() {
     }
   }
 
+  async function refreshFromServer({ force = false } = {}) {
+    if (storagePreference.value === 'local' || syncing.value) return false;
+    if (!force && Date.now() - lastSyncAt < 3000) return false;
+    return syncWithServer();
+  }
+
   async function initStore() {
     if (initialized) return;
     initialized = true;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        refreshFromServer({ force: true });
+      });
+      window.addEventListener('focus', () => {
+        refreshFromServer();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          refreshFromServer();
+        }
+      });
+    }
     if (storagePreference.value === 'local') {
       storageMode.value = 'local';
       return;
@@ -279,6 +300,7 @@ export function useOmrStore() {
       } catch (err) {
         if (!err.isNetwork) throw err;
         storageMode.value = 'local';
+        lastSyncError.value = 'Serverga yuborilmadi — oflayn navbatga saqlandi.';
         queueUpsert('tests', newTest);
       }
     } else {
@@ -312,6 +334,7 @@ export function useOmrStore() {
       } catch (err) {
         if (!err.isNetwork) throw err;
         storageMode.value = 'local';
+        lastSyncError.value = 'Serverga yuborilmadi — oflayn navbatga saqlandi.';
         queueUpsert('tests', updated);
       }
     } else {
@@ -484,6 +507,7 @@ export function useOmrStore() {
       } catch (err) {
         if (err.isNetwork) {
           storageMode.value = 'local';
+          lastSyncError.value = 'Serverga yuborilmadi — oflayn navbatga saqlandi.';
           queueUpsert('results', entry);
         }
       }
@@ -526,6 +550,7 @@ export function useOmrStore() {
     lastSyncError,
     initStore,
     syncWithServer,
+    refreshFromServer,
     setStoragePreference,
     setActiveTest,
     createTest,

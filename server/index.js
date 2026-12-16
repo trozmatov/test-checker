@@ -109,10 +109,18 @@ export function createApp({ dbPath } = {}) {
 
   app.use(express.json({ limit: '2mb' }));
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       storage: 'sqlite',
+      persistentVolume: db.dbPath.startsWith('/data'),
       dbPath: db.dbPath,
       counts: db.getStats(),
     });

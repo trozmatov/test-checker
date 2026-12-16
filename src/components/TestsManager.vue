@@ -24,6 +24,9 @@ const {
   students,
   results,
   activeTestId,
+  storageMode,
+  syncing,
+  syncWithServer,
   setActiveTest,
   createTest,
   updateTest,
@@ -291,6 +294,27 @@ async function submitStudentForm() {
         </button>
       </div>
     </section>
+
+    <!-- Lokal rejim ogohlantirishi -->
+    <div
+      v-if="storageMode === 'local'"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/35 dark:text-amber-200"
+    >
+      <div class="flex items-center gap-2">
+        <AlertTriangle class="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <span>
+          Hozir <strong>Lokal</strong> rejim faol: kiritilgan test va natijalar faqat shu qurilmada saqlanadi. Boshqa qurilmalarda ko‘rinishi uchun serverga ulaning.
+        </span>
+      </div>
+      <button
+        type="button"
+        :disabled="syncing"
+        @click="syncWithServer"
+        class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+      >
+        {{ syncing ? 'Ulanmoqda...' : 'Serverga ulanish' }}
+      </button>
+    </div>
 
     <!-- 1. TESTLAR VA KALITLAR BO‘LIMI -->
     <template v-if="subTab === 'tests'">
