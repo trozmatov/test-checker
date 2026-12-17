@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { createDatabase } from './db.js';
+import { createDatabase, getStorageInfo } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,11 +117,27 @@ export function createApp({ dbPath } = {}) {
   });
 
   app.get('/api/health', (_req, res) => {
+    const storageInfo = getStorageInfo(db.dbPath);
+    let dbFileSizeBytes = null;
+    let dbUpdatedAt = null;
+    if (db.dbPath !== ':memory:') {
+      try {
+        const st = fs.statSync(db.dbPath);
+        dbFileSizeBytes = st.size;
+        dbUpdatedAt = st.mtime.toISOString();
+      } catch {
+        // stat best-effort
+      }
+    }
     res.json({
       ok: true,
       storage: 'sqlite',
-      persistentVolume: db.dbPath.startsWith('/data'),
+      persistentVolume: storageInfo.persistentVolume,
+      isRailway: storageInfo.isRailway,
+      volumeMountPath: storageInfo.volumeMountPath,
       dbPath: db.dbPath,
+      dbFileSizeBytes,
+      dbUpdatedAt,
       counts: db.getStats(),
     });
   });
@@ -273,15 +289,33 @@ const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === _
 if (isDirectExecution) {
   const port = Number(process.env.PORT) || 3000;
   const { app, db } = createApp();
+  const storageInfo = getStorageInfo(db.dbPath);
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`OMR server http://0.0.0.0:${port} manzilida ishlamoqda (SQLite: ${db.dbPath})`);
+    console.log(
+      `OMR server http://0.0.0.0:${port} manzilida ishlamoqda (SQLite: ${db.dbPath}, persistentVolume: ${storageInfo.persistentVolume}, volumeMountPath: ${storageInfo.volumeMountPath ?? 'yo‘q'})`
+    );
+    if (storageInfo.isRailway && !storageInfo.persistentVolume) {
+      console.warn(
+        '[OGOHLANTIRISH] Railway servisida doimiy Volume ulanmagan (yoki SQLITE_PATH RAILWAY_VOLUME_MOUNT_PATH dan tashqarida). Qayta deploy qilinganda ma’lumotlar o‘chib ketadi!'
+      );
+    }
   });
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const timer = setTimeout(() => {
+      db.close();
+      process.exit(0);
+    }, 2500);
+    timer.unref();
     server.close(() => {
+      clearTimeout(timer);
       db.close();
       process.exit(0);
     });
+    server.closeIdleConnections?.();
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

@@ -94,6 +94,7 @@ const storagePreference = ref(readStorage(STORAGE_KEYS.storagePref, 'auto')); //
 const storageMode = ref('local'); // 'sqlite' | 'local'
 const syncing = ref(false);
 const lastSyncError = ref('');
+const serverHealth = ref(null);
 const pendingSync = ref({
   ...DEFAULT_PENDING,
   ...readStorage(STORAGE_KEYS.pendingSync, DEFAULT_PENDING),
@@ -201,7 +202,8 @@ export function useOmrStore() {
     syncing.value = true;
     lastSyncError.value = '';
     try {
-      await checkHealth();
+      const health = await checkHealth();
+      serverHealth.value = health;
       await flushPendingQueue();
       const snapshot = await fetchBootstrap();
 
@@ -221,6 +223,7 @@ export function useOmrStore() {
       persistAllLocal();
       return true;
     } catch (err) {
+      serverHealth.value = null;
       storageMode.value = 'local';
       lastSyncError.value = err?.message || 'Serverga ulanib bo‘lmadi, lokal rejim faol.';
       return false;
@@ -548,6 +551,7 @@ export function useOmrStore() {
     syncing,
     pendingCount,
     lastSyncError,
+    serverHealth,
     initStore,
     syncWithServer,
     refreshFromServer,

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   FileSpreadsheet,
   ScanLine,
@@ -10,6 +10,7 @@ import {
   Database,
   HardDrive,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-vue-next';
 import AnswerSheetPrint from '@/components/AnswerSheetPrint.vue';
 import ScannerView from '@/components/ScannerView.vue';
@@ -25,6 +26,7 @@ const {
   syncing,
   pendingCount,
   lastSyncError,
+  serverHealth,
   initStore,
   syncWithServer,
   refreshFromServer,
@@ -33,6 +35,12 @@ const {
 
 const activeTab = ref('sheet');
 const showStorageMenu = ref(false);
+const showVolumeWarning = computed(
+  () =>
+    storageMode.value === 'sqlite' &&
+    Boolean(serverHealth.value?.isRailway) &&
+    serverHealth.value?.persistentVolume === false
+);
 
 const navItems = [
   { id: 'sheet', label: 'Varaqalar', icon: FileSpreadsheet },
@@ -142,6 +150,21 @@ watch(activeTab, (tab) => {
                   : lastSyncError || 'Oflayn localStorage rejimi faol.'
               }}
             </p>
+            <div
+              v-if="storageMode === 'sqlite' && serverHealth"
+              :class="[
+                'mt-2 rounded-lg border px-2 py-1.5 text-[11px] font-medium',
+                serverHealth.persistentVolume
+                  ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/35 dark:text-emerald-300'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/35 dark:text-amber-200',
+              ]"
+            >
+              {{
+                serverHealth.persistentVolume
+                  ? `Doimiy disk (Volume): ${serverHealth.dbPath}`
+                  : `Vaqtinchalik disk: ${serverHealth.dbPath} (Volume ulanmagan!)`
+              }}
+            </div>
 
             <div class="mt-3 grid grid-cols-2 gap-1.5">
               <button
@@ -194,6 +217,21 @@ watch(activeTab, (tab) => {
         </div>
       </div>
     </header>
+
+    <!-- Railway Volume ulanmagan bo‘lsa ogohlantirish -->
+    <div
+      v-if="showVolumeWarning"
+      class="no-print border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
+    >
+      <div class="mx-auto flex max-w-6xl items-start gap-2 sm:items-center">
+        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 sm:mt-0" />
+        <p>
+          <strong>Diqqat:</strong> Railway doimiy diski (Volume) ulanmagan! Qayta deploy qilinganda ma’lumotlar o‘chib ketadi. Railway panelida servisga Volume ulang (Mount Path:
+          <code class="rounded bg-amber-200/70 px-1 py-0.5 font-mono dark:bg-amber-900/60">/data</code>) va
+          <code class="rounded bg-amber-200/70 px-1 py-0.5 font-mono dark:bg-amber-900/60">SQLITE_PATH</code> o‘zgaruvchisi boshqa yo‘lga qaramaganini tekshiring.
+        </p>
+      </div>
+    </div>
 
     <!-- Asosiy kontent -->
     <main>

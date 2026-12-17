@@ -21,10 +21,65 @@ const DEFAULT_STUDENTS = [
   { id: 'std-0812', fullName: 'Toshmatov Sardor', groupName: '9-B sinf', studentCode: '0812' },
 ];
 
+function isSeparateMount(dirPath) {
+  try {
+    const resolved = path.resolve(dirPath);
+    if (!fs.existsSync(resolved)) return false;
+    return fs.statSync(resolved).dev !== fs.statSync('/').dev;
+  } catch {
+    return false;
+  }
+}
+
+export function getStorageInfo(dbPath) {
+  const isRailway = Boolean(
+    process.env.RAILWAY_ENVIRONMENT ||
+      process.env.RAILWAY_SERVICE_ID ||
+      process.env.RAILWAY_PROJECT_ID
+  );
+  const volumeMountPath = process.env.RAILWAY_VOLUME_MOUNT_PATH || null;
+  const volumeName = process.env.RAILWAY_VOLUME_NAME || null;
+
+  if (dbPath === ':memory:') {
+    return {
+      isRailway,
+      volumeMountPath,
+      volumeName,
+      insideRailwayVolume: false,
+      separateMount: false,
+      persistentVolume: false,
+      dbPath,
+    };
+  }
+
+  const resolvedDbPath = path.resolve(dbPath);
+  const resolvedVolume = volumeMountPath ? path.resolve(volumeMountPath) : null;
+  const insideRailwayVolume = Boolean(
+    resolvedVolume &&
+      (resolvedDbPath === resolvedVolume ||
+        resolvedDbPath.startsWith(resolvedVolume + path.sep))
+  );
+  const separateMount = isSeparateMount(path.dirname(resolvedDbPath));
+  const persistentVolume = isRailway ? insideRailwayVolume || separateMount : true;
+
+  return {
+    isRailway,
+    volumeMountPath,
+    volumeName,
+    insideRailwayVolume,
+    separateMount,
+    persistentVolume,
+    dbPath,
+  };
+}
+
 export function resolveDbPath(customPath) {
   if (customPath) return customPath;
   if (process.env.SQLITE_PATH) return process.env.SQLITE_PATH;
-  if (fs.existsSync('/data')) return '/data/omr.db';
+  if (process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+    return path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'omr.db');
+  }
+  if (fs.existsSync('/data') && isSeparateMount('/data')) return '/data/omr.db';
   return path.resolve('data/omr.db');
 }
 
@@ -75,7 +130,9 @@ export function createDatabase(customPath, { seed = true } = {}) {
 
   const db = new DatabaseSync(dbPath);
   if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA journal_mode = DELETE;');
+    db.exec('PRAGMA synchronous = FULL;');
+    db.exec('PRAGMA busy_timeout = 5000;');
   }
   db.exec('PRAGMA foreign_keys = ON;');
 
@@ -316,6 +373,7 @@ export function createDatabase(customPath, { seed = true } = {}) {
 
   return {
     dbPath,
+    storageInfo: getStorageInfo(dbPath),
     listTests,
     getTest,
     upsertTest,
