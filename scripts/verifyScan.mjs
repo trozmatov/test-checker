@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decode } from 'fast-png';
-import { scanAnswerSheetMat } from '../src/omr/omrEngine.js';
+import { scanAnswerSheetMat, classifyRow } from '../src/omr/omrEngine.js';
 
 const ANSWER_KEY_35 = [
   'A', 'B', 'C', 'D', 'A', 'C', 'B', 'D', 'A', 'B',
@@ -10,7 +10,7 @@ const ANSWER_KEY_35 = [
   'A', 'C', 'E', 'F', 'E',
 ];
 
-function pngToRgbaBuffer(filePath, { heavyShadow = false } = {}) {
+function pngToRgbaBuffer(filePath, { heavyShadow = false, paleInk = false } = {}) {
   const buf = fs.readFileSync(filePath);
   const png = decode(buf);
   const { width, height, channels, data } = png;
@@ -21,6 +21,12 @@ function pngToRgbaBuffer(filePath, { heavyShadow = false } = {}) {
     let g = channels >= 2 ? data[p + 1] : r;
     let b = channels >= 3 ? data[p + 2] : r;
     const a = channels === 4 ? data[p + 3] : 255;
+
+    if (paleInk) {
+      r = Math.round(r + (248 - r) * 0.45);
+      g = Math.round(g + (248 - g) * 0.45);
+      b = Math.round(b + (248 - b) * 0.45);
+    }
 
     if (heavyShadow) {
       const x = i % width;
@@ -87,10 +93,47 @@ async function main() {
   assert.equal(rShadow.grading.blankCount, 1);
   assert.equal(rShadow.grading.multiCount, 1);
 
+  // 4. Och siyoh / yarim kontrast (paleInk) testi
+  const rPale = runScanOnFile(cv, 'samples/namuna-0427-kamera.png', { paleInk: true });
+  assert.equal(rPale.ok, true, rPale.error || 'Och siyoh testida burchaklar topilmadi');
+  assert.equal(rPale.studentCode, '0427');
+  assert.equal(rPale.grading.correctCount, 30);
+  assert.equal(rPale.grading.wrongCount, 3);
+  assert.equal(rPale.grading.blankCount, 1);
+  assert.equal(rPale.grading.multiCount, 1);
+
+  // 5. Qator-nisbiy, o‘chirilgan iz va haqiqiy qo‘sh belgi tekshiruvlari
+  const lightMark = classifyRow([
+    { value: 'A', fillRatio: 0.06 },
+    { value: 'B', fillRatio: 0.31 },
+    { value: 'C', fillRatio: 0.07 },
+    { value: 'D', fillRatio: 0.05 },
+  ]);
+  assert.equal(lightMark.status, 'MARKED');
+  assert.equal(lightMark.selected, 'B');
+
+  const erasedSmudge = classifyRow([
+    { value: 'A', fillRatio: 0.82 },
+    { value: 'B', fillRatio: 0.29 },
+    { value: 'C', fillRatio: 0.06 },
+    { value: 'D', fillRatio: 0.05 },
+  ]);
+  assert.equal(erasedSmudge.status, 'MARKED');
+  assert.equal(erasedSmudge.selected, 'A');
+
+  const realMulti = classifyRow([
+    { value: 'A', fillRatio: 0.71 },
+    { value: 'B', fillRatio: 0.64 },
+    { value: 'C', fillRatio: 0.08 },
+    { value: 'D', fillRatio: 0.05 },
+  ]);
+  assert.equal(realMulti.status, 'MULTI');
+
   console.log('REAL_PNG_AND_SHADOW_SCAN_OK', {
     scan0427: { code: r1.studentCode, diag: r1.diagnostics },
     scan0105: { code: r2.studentCode, diag: r2.diagnostics },
     scanShadow: { code: rShadow.studentCode, diag: rShadow.diagnostics },
+    scanPale: { code: rPale.studentCode, diag: rPale.diagnostics },
   });
 }
 

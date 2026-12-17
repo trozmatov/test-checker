@@ -73,7 +73,29 @@ export function classifyRow(
   const top1 = sorted[0] ?? { value: null, fillRatio: 0 };
   const top2 = sorted[1] ?? null;
 
-  if (top1.fillRatio < minFillRatio) {
+  const lowHalf =
+    sorted.length >= 4
+      ? sorted.slice(Math.ceil(sorted.length / 2))
+      : sorted.length > 0
+        ? [sorted[sorted.length - 1]]
+        : [];
+  const rowBaseline =
+    lowHalf.length > 0
+      ? lowHalf.reduce((sum, item) => sum + item.fillRatio, 0) / lowHalf.length
+      : 0;
+
+  const netTop1 = top1.fillRatio - rowBaseline;
+  const netTop2 = top2 ? top2.fillRatio - rowBaseline : 0;
+  const delta = top2 ? top1.fillRatio - top2.fillRatio : top1.fillRatio;
+
+  const isAbsoluteMarked = top1.fillRatio >= minFillRatio;
+  const isRelativeMarked =
+    top1.fillRatio >= 0.22 &&
+    netTop1 >= 0.16 &&
+    delta >= Math.max(0.11, minDominanceDelta * 0.75) &&
+    netTop1 >= Math.max(0.16, netTop2 * 2.4);
+
+  if (!isAbsoluteMarked && !isRelativeMarked) {
     return {
       status: 'BLANK',
       selected: null,
@@ -84,17 +106,20 @@ export function classifyRow(
     };
   }
 
-  const delta = top2 ? top1.fillRatio - top2.fillRatio : top1.fillRatio;
-  const multiThreshold = Math.min(multiMarkRatio, minFillRatio * 0.75);
-  const isSecondAlsoFilled =
+  const multiFilterCutoff = Math.min(multiMarkRatio, Math.max(0.22, rowBaseline + 0.15));
+  const isSecondStrongAbsolute =
+    Boolean(top2) && top2.fillRatio >= Math.max(0.45, multiMarkRatio) && netTop2 >= 0.28;
+  const isSecondCloseCompetitor =
     Boolean(top2) &&
-    (top2.fillRatio >= multiMarkRatio ||
-      (delta < Math.min(minDominanceDelta, multiMarkDeltaMax + 0.04) &&
-        top2.fillRatio >= minFillRatio * 0.72));
+    top2.fillRatio >= multiFilterCutoff &&
+    netTop2 >= 0.14 &&
+    (top2.fillRatio >= top1.fillRatio * 0.62 ||
+      delta < Math.min(minDominanceDelta, multiMarkDeltaMax + 0.04));
+  const isSecondAlsoFilled = isSecondStrongAbsolute || isSecondCloseCompetitor;
 
   if (isSecondAlsoFilled) {
     const markedValues = measurements
-      .filter((m) => m.fillRatio >= multiThreshold)
+      .filter((m) => m.fillRatio >= multiFilterCutoff)
       .map((m) => m.value);
 
     return {
@@ -107,7 +132,7 @@ export function classifyRow(
     };
   }
 
-  if (top2 && delta < minDominanceDelta) {
+  if (top2 && !(isAbsoluteMarked && delta >= minDominanceDelta) && delta < Math.max(0.1, minDominanceDelta * 0.75)) {
     return {
       status: 'BLANK',
       selected: null,
@@ -580,7 +605,7 @@ function measureCircleFusedAt(normGrayMat, binaryMat, centerX, centerY, radiusPx
           filled += 1;
         }
         const g = normGrayMat.ucharAt(y, x);
-        const dark = Math.max(0, Math.min(1, (242 - g) / 180));
+        const dark = Math.max(0, Math.min(1, (240 - g) / 170));
         darknessSum += dark;
       }
     }
@@ -589,7 +614,7 @@ function measureCircleFusedAt(normGrayMat, binaryMat, centerX, centerY, radiusPx
   if (total === 0) return 0;
   const binRatio = filled / total;
   const darknessMean = darknessSum / total;
-  return 0.6 * darknessMean + 0.4 * binRatio;
+  return 0.55 * darknessMean + 0.45 * binRatio;
 }
 
 /**
@@ -736,8 +761,10 @@ export function scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion = 1)
   let channels = null;
   let chR = null;
   let chG = null;
+  let bgKernel = null;
   const warpedRgba = new cv.Mat();
   const inkGray = new cv.Mat();
+  const bgClosed = new cv.Mat();
   const bgEst = new cv.Mat();
   const normGray = new cv.Mat();
   const warpedBlur = new cv.Mat();
@@ -770,28 +797,22 @@ export function scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion = 1)
       new cv.Scalar(255, 255, 255, 255)
     );
 
-    // Ko‘k va qora ruchkani yaqqol ajratish uchun min(R, G) kanali + soya normallashtirish
+    // Ko‘k va qora ruchkani yaqqol ajratish uchun min(R, G) + morfologik oq fon baholash
     channels = new cv.MatVector();
     cv.split(warpedRgba, channels);
     chR = channels.get(0);
     chG = channels.get(1);
     cv.min(chR, chG, inkGray);
 
-    cv.GaussianBlur(inkGray, bgEst, new cv.Size(61, 61), 0);
+    bgKernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(31, 31));
+    cv.morphologyEx(inkGray, bgClosed, cv.MORPH_CLOSE, bgKernel);
+    cv.GaussianBlur(bgClosed, bgEst, new cv.Size(31, 31), 0);
     cv.divide(inkGray, bgEst, normGray, 255, cv.CV_8U);
     cv.GaussianBlur(normGray, warpedBlur, new cv.Size(3, 3), 0);
-    cv.adaptiveThreshold(
-      warpedBlur,
-      warpedBin,
-      255,
-      cv.ADAPTIVE_THRESH_GAUSSIAN_C,
-      cv.THRESH_BINARY_INV,
-      51,
-      24
-    );
+    cv.threshold(warpedBlur, warpedBin, 210, 255, cv.THRESH_BINARY_INV);
 
     // Savollar doirachalarini mikro-moslashtirish va kombinatsiyalangan qoralik bilan o‘qish
-    const qSampleRadius = QUESTION_CONFIG.radiusPx * 0.68;
+    const qSampleRadius = QUESTION_CONFIG.radiusPx * 0.6;
     const questionRows = getQuestionRows();
     const rawQuestionMeasurements = questionRows.map((row) =>
       row.bubbles.map((b) => ({
@@ -803,7 +824,7 @@ export function scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion = 1)
     const adaptiveParams = computeAdaptiveThresholds(rawQuestionMeasurements, OMR_PARAMS);
 
     // O‘quvchi 4 xonali ID raqamini o‘qish
-    const idSampleRadius = STUDENT_ID_CONFIG.radiusPx * 0.68;
+    const idSampleRadius = STUDENT_ID_CONFIG.radiusPx * 0.6;
     const idMinFill = Math.min(OMR_PARAMS.idMinFillRatio, adaptiveParams.minFillRatio);
     const idMinDelta = Math.min(OMR_PARAMS.idMinDominanceDelta, adaptiveParams.minDominanceDelta);
 
@@ -884,8 +905,10 @@ export function scanAnswerSheetMat(cv, srcMat, answerKey, pointsPerQuestion = 1)
     if (chR) chR.delete();
     if (chG) chG.delete();
     if (channels) channels.delete();
+    if (bgKernel) bgKernel.delete();
     warpedRgba.delete();
     inkGray.delete();
+    bgClosed.delete();
     bgEst.delete();
     normGray.delete();
     warpedBlur.delete();

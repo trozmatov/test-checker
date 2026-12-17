@@ -69,6 +69,7 @@ const editableStudentCode = ref('');
 const editableStudentName = ref('');
 const editableAnswers = ref([]);
 const selectedQuestion = ref(null);
+const showOnlyIssues = ref(false);
 const isSaved = ref(false);
 const lastSavedToast = ref('');
 const isDragOver = ref(false);
@@ -104,6 +105,18 @@ const totalWrongWithMulti = computed(() => {
 const activeTestResultsCount = computed(
   () => results.value.filter((r) => r.testId === activeTest.value?.id).length
 );
+
+const issueCount = computed(() =>
+  currentGrading.value
+    ? currentGrading.value.items.filter((item) => item.status !== 'CORRECT').length
+    : 0
+);
+
+const displayedGradingItems = computed(() => {
+  if (!currentGrading.value) return [];
+  if (!showOnlyIssues.value) return currentGrading.value.items;
+  return currentGrading.value.items.filter((item) => item.status !== 'CORRECT');
+});
 
 function triggerShutterFeedback() {
   shutterFlash.value = true;
@@ -416,6 +429,7 @@ function runOmrOnCanvas(canvas) {
     editableStudentName.value = '';
     editableAnswers.value = [...result.studentAnswers];
     selectedQuestion.value = null;
+    showOnlyIssues.value = false;
     isSaved.value = false;
     lastSavedToast.value = '';
 
@@ -1195,21 +1209,55 @@ onUnmounted(() => {
       <div
         class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-5"
       >
-        <div class="mb-3 flex items-center justify-between gap-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white">
             Savollar bo‘yicha tuzatish (1–{{ currentGrading.totalQuestions }})
           </h2>
-          <span
-            v-if="scanResult.diagnostics"
-            class="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-          >
-            Chegara: {{ Math.round(scanResult.diagnostics.appliedMinFillRatio * 100) }}%
-          </span>
+          <div class="flex items-center gap-1.5">
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                @click="showOnlyIssues = false"
+                :class="[
+                  'rounded-md px-2 py-0.5 font-medium transition',
+                  !showOnlyIssues
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                ]"
+              >
+                Hammasi
+              </button>
+              <button
+                type="button"
+                @click="showOnlyIssues = true"
+                :class="[
+                  'rounded-md px-2 py-0.5 font-medium transition',
+                  showOnlyIssues
+                    ? 'bg-white text-rose-700 shadow-sm dark:bg-slate-900 dark:text-rose-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                ]"
+              >
+                Xato / Bo‘sh ({{ issueCount }})
+              </button>
+            </div>
+            <span
+              v-if="scanResult.diagnostics"
+              class="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            >
+              Chegara: {{ Math.round(scanResult.diagnostics.appliedMinFillRatio * 100) }}%
+            </span>
+          </div>
         </div>
 
         <div class="max-h-[70vh] space-y-1.5 overflow-y-auto pr-1">
           <div
-            v-for="item in currentGrading.items"
+            v-if="displayedGradingItems.length === 0"
+            class="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 py-6 text-center text-xs font-medium text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/20 dark:text-emerald-300"
+          >
+            Barcha savollar to‘g‘ri topilgan!
+          </div>
+          <div
+            v-for="item in displayedGradingItems"
             :key="`edit-q-${item.questionNumber}`"
             @click="selectedQuestion = item.questionNumber; renderArCanvas()"
             :class="[
