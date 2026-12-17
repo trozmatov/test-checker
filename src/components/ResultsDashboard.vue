@@ -198,7 +198,7 @@ function handleExportCsv() {
           <select
             :value="selectedTest?.id"
             @change="handleTestChange($event.target.value)"
-            class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:border-emerald-400 dark:focus:bg-slate-900"
           >
             <option v-for="t in tests" :key="t.id" :value="t.id">
               {{ t.title }}
@@ -304,13 +304,13 @@ function handleExportCsv() {
                 v-model="searchQuery"
                 type="text"
                 placeholder="Ism yoki ID..."
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
               />
             </div>
 
             <select
               v-model="sortBy"
-              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:border-emerald-400 dark:focus:bg-slate-900"
             >
               <option value="newest">Yangi skanerlangan</option>
               <option value="scoreDesc">Eng yuqori ball</option>
@@ -384,7 +384,7 @@ function handleExportCsv() {
                       <button
                         type="button"
                         @click="expandedResultId = expandedResultId === res.id ? null : res.id"
-                        class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                        class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
                         title="Javoblarni ko‘rish"
                       >
                         <ChevronUp v-if="expandedResultId === res.id" class="h-4 w-4" />
@@ -394,7 +394,7 @@ function handleExportCsv() {
                       <button
                         type="button"
                         @click="deleteResult(res.id)"
-                        class="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                        class="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                         title="Natijani o‘chirish"
                       >
                         <Trash2 class="h-4 w-4" />

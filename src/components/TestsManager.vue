@@ -368,7 +368,7 @@ async function submitStudentForm() {
               type="text"
               maxlength="80"
               placeholder="Masalan: Fizika — 2-chorak nazorat"
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
             />
           </label>
 
@@ -381,7 +381,7 @@ async function submitStudentForm() {
               type="number"
               min="1"
               :max="QUESTION_CONFIG.questionCount"
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
             />
           </label>
 
@@ -394,7 +394,7 @@ async function submitStudentForm() {
               type="number"
               min="0.5"
               step="0.5"
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
             />
           </label>
         </div>
@@ -409,7 +409,7 @@ async function submitStudentForm() {
               <button
                 type="button"
                 @click="fillSampleKeys"
-                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 <Sparkles class="h-3.5 w-3.5 text-amber-500" />
                 <span>Namuna to‘ldirish</span>
@@ -417,7 +417,7 @@ async function submitStudentForm() {
               <button
                 type="button"
                 @click="clearAllKeys"
-                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
                 <Eraser class="h-3.5 w-3.5" />
                 <span>Tozalash</span>
@@ -431,7 +431,7 @@ async function submitStudentForm() {
             type="text"
             spellcheck="false"
             placeholder="Masalan: ACBDABCD..."
-            class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm tracking-widest text-slate-900 uppercase outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm tracking-widest text-slate-900 uppercase outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400"
           />
 
           <!-- Tugmalar orqali kiritish -->
@@ -534,7 +534,7 @@ async function submitStudentForm() {
                 v-if="test.id !== activeTestId"
                 type="button"
                 @click="setActiveTest(test.id)"
-                class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 Faol qilish
               </button>
@@ -574,7 +574,7 @@ async function submitStudentForm() {
 
     <!-- 2. O‘QUVCHILAR RO‘YXATI BO‘LIMI -->
     <template v-else>
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <!-- O‘quvchi qo‘shish / tahrirlash formasi -->
         <section
           class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5 lg:col-span-4"
@@ -604,7 +604,7 @@ async function submitStudentForm() {
                 type="text"
                 maxlength="60"
                 placeholder="Masalan: Karimova Madina"
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
               />
             </label>
 
@@ -617,7 +617,7 @@ async function submitStudentForm() {
                 type="text"
                 maxlength="30"
                 placeholder="Masalan: 9-A sinf"
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
               />
             </label>
 
@@ -633,12 +633,12 @@ async function submitStudentForm() {
                   inputmode="numeric"
                   maxlength="4"
                   placeholder="0427"
-                  class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tracking-widest text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tracking-widest text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
                 />
                 <button
                   type="button"
                   @click="generateUniqueStudentCode"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  class="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   <Wand2 class="h-3.5 w-3.5" />
                   <span>Avto</span>
@@ -651,7 +651,7 @@ async function submitStudentForm() {
                 v-if="editingStudentId"
                 type="button"
                 @click="resetStudentForm"
-                class="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                class="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Bekor
               </button>
@@ -681,7 +681,7 @@ async function submitStudentForm() {
                 v-model="studentSearch"
                 type="text"
                 placeholder="Ism, sinf yoki ID..."
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:bg-slate-900"
               />
             </div>
           </div>
@@ -720,7 +720,7 @@ async function submitStudentForm() {
                   type="button"
                   @click="startEditStudent(student)"
                   title="Tahrirlash"
-                  class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+                  class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <Pencil class="h-4 w-4" />
                 </button>
@@ -728,7 +728,7 @@ async function submitStudentForm() {
                   type="button"
                   @click="deleteStudent(student.id)"
                   title="O‘chirish"
-                  class="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40"
+                  class="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                 >
                   <Trash2 class="h-4 w-4" />
                 </button>
